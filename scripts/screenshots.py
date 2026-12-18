@@ -16,6 +16,8 @@ SHOTS = [
     ("collection.png", {"mode": "normal", "font_scale": "large"}, "collection"),
     ("ai-translate.png", {"mode": "advanced", "font_scale": "standard"},
      "ai_translate"),
+    ("wizard.png", {"mode": "normal", "font_scale": "large"}, "wizard"),
+    ("quality.png", {"mode": "normal", "font_scale": "large"}, "quality"),
 ]
 
 def main() -> int:
@@ -29,8 +31,17 @@ def main() -> int:
         open_win = shot[2] if len(shot) > 2 else ""
         with tempfile.TemporaryDirectory() as home:
             cfg_dir = Path(home) / ".disc2video"; cfg_dir.mkdir()
-            (cfg_dir / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
+            full_cfg = {"onboarded": True, **cfg}
+            (cfg_dir / "config.json").write_text(json.dumps(full_cfg), encoding="utf-8")
             env = dict(os.environ, HOME=home, DISC2VIDEO_OPEN=open_win)
+            if open_win == "quality":
+                sample = Path(home) / "sample.mp4"
+                subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi",
+                                "-i", "testsrc=size=640x360:rate=50:duration=2",
+                                "-f", "lavfi", "-i", "sine=duration=2",
+                                "-c:v", "libx264", "-c:a", "aac", str(sample)],
+                               check=False)
+                env["DISC2VIDEO_QUALITY_FILE"] = str(sample)
             proc = subprocess.Popen([sys.executable, str(ROOT / "disc_to_video.py")],
                                     env=env, cwd=ROOT)
             try:

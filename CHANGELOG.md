@@ -1,5 +1,17 @@
 # 更新紀錄
 
+## v2.7.0（2026-12-19）
+- 首次使用引導精靈：首次開啟一次一問大字逐步設定模式（普通/進階）、語言、
+  字體大小、輸出位置、要唔要字幕翻譯 AI（可跳過），隨時跳過全部用預設，
+  普通/進階模式都有「🧭 首次使用引導」掣可重開；指令版 --wizard/--reset-wizard。
+- 收藏目錄加強：封面牆瀏覽、按年份/標籤篩選、重複收藏偵測（同標題＋時長相近）、
+  備份/還原目錄（合併去重，壞檔唔整爛）；指令版 --collection-year/--collection-tag/
+  --collection-duplicates/--collection-backup/--collection-restore。
+- 轉換品質報告：完成後一頁報告（流暢幀率、音畫同步時長差、音軌/字幕軌、
+  檔案大小、全片解碼驗證＋SHA-256），普通模式簡單版一句講清，可匯出
+  HTML/Markdown/JSON；指令版 --quality-report/--quality-export。
+- 版面截圖新增引導精靈/品質報告畫面檢查；三語共 178 個介面字串。
+
 ## v2.6.0（2026-12-19）
 - 字幕翻譯引導（進階，可選）：按預算/私隱推薦 AI 供應商（DeepSeek/Qwen/OpenAI/
   OpenRouter/Ollama 本機/自訂）、逐步申請清單、最多 3 個 Key 槽位（只存本機

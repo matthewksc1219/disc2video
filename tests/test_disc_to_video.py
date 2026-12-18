@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""DiscToVideo v2.6 自動化測試：模擬光碟實測，全部用真 FFmpeg 轉換驗證。
+"""DiscToVideo v2.7 自動化測試：模擬光碟實測，全部用真 FFmpeg 轉換驗證。
 用法：python3 tests/test_disc_to_video.py（約 1-2 分鐘）"""
 import json, subprocess, sys, tempfile
 from pathlib import Path
@@ -597,5 +597,85 @@ check("v2.6 字串三語", all(all(d.STRINGS[k].get(l) for l in d.LANGS) for k i
       ("ai_translate", "ai_hint", "ai_no_key", "collection", "collection_empty",
        "collection_search", "collection_export", "chapter_menu")),
       f"{len(d.STRINGS)} 字串")
+
+# 41) v2.7 首次引導精靈
+check("引導未完成偵測", d.wizard_needed({}) and d.wizard_needed({"mode": "normal"})
+      and not d.wizard_needed({"onboarded": True}))
+check("引導步驟齊全", d.WIZARD_STEPS == ("mode", "lang", "font_scale", "output", "ai_translate"))
+cfg_w = d.apply_wizard_answers({}, {"mode": "advanced", "lang": "en",
+                                    "font_scale": "extra", "output": "/tmp/videos",
+                                    "ai_translate": True})
+check("引導套用答案", cfg_w["mode"] == "advanced" and cfg_w["lang"] == "en"
+      and cfg_w["font_scale"] == "extra" and cfg_w["output"] == "/tmp/videos"
+      and cfg_w["ai_translate_wanted"] and cfg_w["onboarded"])
+cfg_bad = d.apply_wizard_answers({}, {"mode": "x", "lang": "xx", "font_scale": "xx", "output": "  "})
+check("引導壞答案用預設", cfg_bad["mode"] == "normal" and cfg_bad["lang"] == "zh-Hant"
+      and cfg_bad["font_scale"] == "large" and cfg_bad["output"].endswith("DiscToVideo"))
+check("引導重置可重開", d.wizard_needed(d.reset_wizard(cfg_w))
+      and d.wizard_defaults(cfg_w)["mode"] == "advanced")
+
+# 42) v2.7 收藏加強：年份/標籤篩選、重複、備份還原、封面牆
+coll2 = TMP / "collection2.json"
+cover_f = TMP / "cover.jpg"; cover_f.write_bytes(b"\xff\xd8\xff\xd9")
+for entry in (
+    {"title": "婚禮光碟", "output": str(TMP / "a/wedding.mp4"), "cover": str(cover_f),
+     "duration": 3600, "tags": ["家人"], "date": "2024-05-01", "time": "2024-05-01T10:00:00"},
+    {"title": "婚禮光碟!", "output": str(TMP / "b/wedding2.mp4"),
+     "duration": 3603, "tags": ["家人", "婚禮"], "date": "2025-01-01", "time": "2025-01-01T10:00:00"},
+    {"title": "學校表演", "output": str(TMP / "school2.mp4"),
+     "duration": 1800, "tags": ["學校"], "date": "2025-06-01", "time": "2025-06-01T10:00:00"}):
+    items2 = d.load_collection(coll2); items2.append(entry)
+    d._write_collection(items2, coll2)
+check("收藏年份清單", d.collection_years(coll2) == ["2025", "2024"])
+check("收藏年份篩選", len(d.filter_collection(year="2025", path=coll2)) == 2)
+check("收藏標籤篩選", len(d.filter_collection(tag="家人", path=coll2)) == 2
+      and len(d.filter_collection(query="學校", year="2025", tag="學校", path=coll2)) == 1)
+check("收藏標籤清單", set(d.collection_tags_all(coll2)) == {"家人", "婚禮", "學校"})
+dups = d.find_duplicate_collection(coll2)
+check("重複收藏偵測", len(dups) == 1 and len(dups[0]) == 2,
+      f"{len(dups)} 組")
+wall = d.cover_wall_data(coll2, year="2024")
+check("封面牆資料", len(wall) == 1 and wall[0]["cover_exists"] and wall[0]["year"] == "2024")
+backup_f = d.backup_collection(TMP / "收藏備份.json", coll2)
+payload = json.loads(backup_f.read_text(encoding="utf-8"))
+check("收藏備份", payload["app"] == "DiscToVideo" and len(payload["items"]) == 3)
+coll3 = TMP / "collection3.json"
+total = d.restore_collection(backup_f, coll3, merge=True)
+total2 = d.restore_collection(backup_f, coll3, merge=True)
+check("收藏還原合併去重", total == 3 and total2 == 3 and len(d.load_collection(coll3)) == 3)
+bad_f = TMP / "bad.json"; bad_f.write_text('{"x": 1}', encoding="utf-8")
+try:
+    d.restore_collection(bad_f, coll3); bad_ok = False
+except ValueError:
+    bad_ok = True
+check("收藏還原壞檔唔整爛", bad_ok and len(d.load_collection(coll3)) == 3)
+
+# 43) v2.7 品質報告（用已轉好嘅 PAL 50p 輸出）
+job_q = d.discover(pal)[0]
+r_q = d.convert(job_q, "universal", TMP / "quality", hw_mode="cpu")
+rep = d.quality_report(r_q.output, verify=True)
+check("品質報告流暢幀率", rep["ok"] and rep["video"]["fps"] >= 48,
+      f"{rep['video']['fps']} fps {rep['video']['width']}x{rep['video']['height']}")
+check("品質報告音畫同步", rep["av_sync_ok"] and rep["av_sync_diff_seconds"] <= 0.5,
+      f"差 {rep['av_sync_diff_seconds']} 秒")
+check("品質報告字幕軌", len(rep["subtitle_tracks"]) == 2
+      and len(rep["audio_tracks"]) == 2 and rep["size_bytes"] > 0)
+check("品質報告驗證", rep["decode_ok"] is True and len(rep["sha256"]) == 64)
+simple_q = d.quality_report_text(rep, simple=True)
+check("品質報告簡單版", "流暢" in simple_q and "50" in simple_q, simple_q)
+for fmt_name in ("報告.html", "報告.md", "報告.json"):
+    out_q = d.export_quality_report(r_q.output, TMP / fmt_name, verify=False)
+    assert out_q.exists() and out_q.stat().st_size > 100, fmt_name
+check("品質報告匯出三格式", "品質報告" in (TMP / "報告.html").read_text(encoding="utf-8")
+      and json.loads((TMP / "報告.json").read_text(encoding="utf-8"))["ok"])
+check("品質報告唔存在檔誠實", not d.quality_report(TMP / "冇呢個檔.mp4")["ok"])
+
+# 44) v2.7 三語新字串
+check("v2.7 字串三語", all(all(d.STRINGS[k].get(l) for l in d.LANGS) for k in
+      ("wizard", "wizard_welcome", "wizard_q_mode", "wizard_skip", "wizard_done",
+       "collection_wall", "collection_duplicates", "collection_backup",
+       "quality_report", "quality_simple_ok", "quality_export")),
+      f"{len(d.STRINGS)} 字串")
+
 
 print(f"\n全部 {len(PASS)} 項測試通過 ✓  素材喺 {TMP}")

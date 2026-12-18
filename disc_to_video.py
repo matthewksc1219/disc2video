@@ -46,7 +46,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 APP_NAME = "DiscToVideo 影片光碟轉檔"
-VERSION = "2.6.0"
+VERSION = "2.7.0"
 
 VIDEO_EXTS = {".vob", ".mpg", ".mpeg", ".dat", ".m2ts", ".mts", ".ts",
               ".mp4", ".mkv", ".mov", ".avi", ".wmv", ".flv", ".webm",
@@ -294,6 +294,43 @@ STRINGS = {
  "collection_tags": {"zh-Hant": "標籤（逗號分隔）", "zh-Hans": "标签（逗号分隔）", "en": "Tags (comma separated)"},
  "chapter_menu": {"zh-Hant": "📑 章節選單匯出", "zh-Hans": "📑 章节选单导出", "en": "📑 Export chapter menu"},
  "chapter_menu_hint": {"zh-Hant": "匯出章節清單連縮圖做一頁，方便家人揀段睇（可列印）。", "zh-Hans": "导出章节清单连缩略图做一页，方便家人选段看（可打印）。", "en": "Export chapters with thumbnails as one page so family can pick a part (print-friendly)."},
+ "wizard": {"zh-Hant": "🧭 首次使用引導", "zh-Hans": "🧭 首次使用引导", "en": "🧭 First-time setup guide"},
+ "wizard_welcome": {"zh-Hant": "歡迎使用 DiscToVideo！我會一次問一條問題，幫你設定好。隨時可以跳過。", "zh-Hans": "欢迎使用 DiscToVideo！我会一次问一条问题，帮你设置好。随时可以跳过。", "en": "Welcome to DiscToVideo! I will ask one question at a time to set things up. You can skip anytime."},
+ "wizard_q_mode": {"zh-Hant": "你想用邊種模式？", "zh-Hans": "你想用哪种模式？", "en": "Which mode would you like?"},
+ "wizard_mode_normal": {"zh-Hant": "😊 普通模式（推薦）：大字大掣，三步搞掂", "zh-Hans": "😊 普通模式（推荐）：大字大按钮，三步搞定", "en": "😊 Simple mode (recommended): big text, three steps"},
+ "wizard_mode_advanced": {"zh-Hant": "🔧 進階模式：全部專業功能", "zh-Hans": "🔧 进阶模式：全部专业功能", "en": "🔧 Advanced mode: all professional features"},
+ "wizard_q_lang": {"zh-Hant": "你想用邊種語言？", "zh-Hans": "你想用哪种语言？", "en": "Which language would you like?"},
+ "wizard_q_font": {"zh-Hant": "字體要幾大？", "zh-Hans": "字体要多大？", "en": "How large should the text be?"},
+ "wizard_font_standard": {"zh-Hant": "標準字體", "zh-Hans": "标准字体", "en": "Standard text"},
+ "wizard_font_large": {"zh-Hant": "大字（推薦）", "zh-Hans": "大字（推荐）", "en": "Large text (recommended)"},
+ "wizard_font_extra": {"zh-Hant": "特大字", "zh-Hans": "特大字", "en": "Extra-large text"},
+ "wizard_q_output": {"zh-Hant": "轉好嘅影片儲存去邊度？", "zh-Hans": "转好的影片保存到哪里？", "en": "Where should finished videos be saved?"},
+ "wizard_output_default": {"zh-Hant": "📁 用預設位置（影片資料夾）", "zh-Hans": "📁 用预设位置（影片文件夹）", "en": "📁 Use the default place (Videos folder)"},
+ "wizard_output_pick": {"zh-Hant": "🗂 我自己揀位置", "zh-Hans": "🗂 我自己选位置", "en": "🗂 Let me choose a place"},
+ "wizard_q_ai": {"zh-Hant": "要唔要字幕翻譯 AI？（可選，之後先設定都得）", "zh-Hans": "要不要字幕翻译 AI？（可选，之后再设置也可以）", "en": "Would you like subtitle-translation AI? (optional, can set up later)"},
+ "wizard_ai_yes": {"zh-Hant": "好，之後引導我申請（自帶 Key，只存本機）", "zh-Hans": "好，之后引导我申请（自带 Key，只存本机）", "en": "Yes, guide me later (own key, stored locally only)"},
+ "wizard_ai_no": {"zh-Hant": "唔使住，跳過", "zh-Hans": "不用了，跳过", "en": "Not now, skip"},
+ "wizard_skip": {"zh-Hant": "跳過全部，用預設", "zh-Hans": "跳过全部，用预设", "en": "Skip all, use defaults"},
+ "wizard_next": {"zh-Hant": "下一步 ▶", "zh-Hans": "下一步 ▶", "en": "Next ▶"},
+ "wizard_back": {"zh-Hant": "◀ 上一步", "zh-Hans": "◀ 上一步", "en": "◀ Back"},
+ "wizard_done": {"zh-Hant": "🎉 設定完成！放入光碟，撳開始就得。", "zh-Hans": "🎉 设置完成！放入光盘，按开始就可以。", "en": "🎉 All set! Insert a disc and press Start."},
+ "wizard_progress": {"zh-Hant": "第 {n} 步，共 {total} 步", "zh-Hans": "第 {n} 步，共 {total} 步", "en": "Step {n} of {total}"},
+ "collection_wall": {"zh-Hant": "🖼 封面牆", "zh-Hans": "🖼 封面墙", "en": "🖼 Cover wall"},
+ "collection_list": {"zh-Hant": "📋 清單", "zh-Hans": "📋 清单", "en": "📋 List"},
+ "collection_year": {"zh-Hant": "年份", "zh-Hans": "年份", "en": "Year"},
+ "collection_tag_filter": {"zh-Hant": "標籤篩選", "zh-Hans": "标签筛选", "en": "Tag filter"},
+ "collection_all": {"zh-Hant": "全部", "zh-Hans": "全部", "en": "All"},
+ "collection_duplicates": {"zh-Hant": "⚠ 可能重複收藏 {count} 組", "zh-Hans": "⚠ 可能重复收藏 {count} 组", "en": "⚠ {count} possible duplicate group(s)"},
+ "collection_no_duplicates": {"zh-Hant": "✓ 冇重複收藏", "zh-Hans": "✓ 没有重复收藏", "en": "✓ No duplicate entries"},
+ "collection_backup": {"zh-Hant": "💾 備份目錄", "zh-Hans": "💾 备份目录", "en": "💾 Back up catalogue"},
+ "collection_restore": {"zh-Hant": "♻ 還原目錄", "zh-Hans": "♻ 还原目录", "en": "♻ Restore catalogue"},
+ "collection_count": {"zh-Hant": "共 {count} 項收藏", "zh-Hans": "共 {count} 项收藏", "en": "{count} item(s) in collection"},
+ "quality_report": {"zh-Hant": "✅ 品質報告", "zh-Hans": "✅ 质量报告", "en": "✅ Quality report"},
+ "quality_simple_ok": {"zh-Hant": "✓ 影片流暢（{fps} 格/秒）、聲音畫面同步、檔案 {size}，驗證通過。", "zh-Hans": "✓ 影片流畅（{fps} 帧/秒）、声音画面同步、文件 {size}，验证通过。", "en": "✓ Smooth video ({fps} fps), audio and picture in sync, file {size}, verification passed."},
+ "quality_simple_warn": {"zh-Hant": "⚠ 品質報告有事項要留意，請睇詳細報告。", "zh-Hans": "⚠ 质量报告有事项要注意，请看详细报告。", "en": "⚠ The quality report has items to check. Please see the detailed report."},
+ "quality_export": {"zh-Hant": "匯出報告", "zh-Hans": "导出报告", "en": "Export report"},
+ "quality_none": {"zh-Hant": "未有完成嘅影片可以檢查。先轉換一隻碟，或者喺進階模式揀檔案。", "zh-Hans": "还没有完成的影片可以检查。先转换一张碟，或者在进阶模式选文件。", "en": "No finished video to check yet. Convert a disc first, or pick a file in Advanced mode."},
+
 }
 PRESET_NAMES = {
  "universal": {"zh-Hant": "一鍵通用 MP4（推薦）", "zh-Hans": "一键通用 MP4（推荐）", "en": "Universal MP4 (recommended)"},
@@ -3244,6 +3281,254 @@ h2{{font-size:24px;margin:0 0 6px}}p{{font-size:20px;color:#555;margin:0}}
     out_path.write_text(doc, encoding="utf-8")
     return out_path
 
+# ---------------------------------------------------------------- v2.7 首次引導精靈
+WIZARD_STEPS = ("mode", "lang", "font_scale", "output", "ai_translate")
+def wizard_needed(cfg: dict | None) -> bool:
+    """未完成引導（onboarded 唔係 True）就顯示；舊用戶已有設定亦可跳過。"""
+    return not bool((cfg or {}).get("onboarded"))
+def wizard_defaults(cfg: dict | None = None) -> dict:
+    cfg = cfg or {}
+    return {"mode": normalize_mode(cfg.get("mode")),
+            "lang": cfg.get("lang") if cfg.get("lang") in LANGS else "zh-Hant",
+            "font_scale": normalize_font_scale(cfg.get("font_scale"), cfg.get("mode")),
+            "output": cfg.get("output") or str(Path.home() / "Videos" / "DiscToVideo"),
+            "ai_translate": bool(cfg.get("ai_translate_wanted", False))}
+def apply_wizard_answers(cfg: dict | None, answers: dict | None) -> dict:
+    """套用引導答案（全部驗證、唔識嘅用預設），標記完成；可重開再改。"""
+    out = dict(cfg or {})
+    a = {**wizard_defaults(out), **(answers or {})}
+    out["mode"] = normalize_mode(a.get("mode"))
+    out["lang"] = a["lang"] if a.get("lang") in LANGS else "zh-Hant"
+    out["font_scale"] = normalize_font_scale(a.get("font_scale"), out["mode"])
+    output = str(a.get("output") or "").strip()
+    out["output"] = output or wizard_defaults(out)["output"]
+    out["ai_translate_wanted"] = bool(a.get("ai_translate"))
+    out["onboarded"] = True
+    return out
+def reset_wizard(cfg: dict | None) -> dict:
+    out = dict(cfg or {}); out.pop("onboarded", None); return out
+
+# ---------------------------------------------------------------- v2.7 收藏目錄加強
+def _collection_year(item: dict) -> str:
+    for key in ("year", "date", "time"):
+        v = str(item.get(key) or "")
+        if len(v) >= 4 and v[:4].isdigit():
+            return v[:4]
+    return ""
+def collection_years(path: Path | None = None) -> list[str]:
+    return sorted({y for x in load_collection(path) if (y := _collection_year(x))},
+                  reverse=True)
+def collection_tags_all(path: Path | None = None) -> list[str]:
+    return sorted({t for x in load_collection(path) for t in (x.get("tags") or [])})
+def filter_collection(query: str = "", year: str = "", tag: str = "",
+                      path: Path | None = None) -> list[dict]:
+    items = search_collection(query, path)
+    if year:
+        items = [x for x in items if _collection_year(x) == str(year)]
+    if tag:
+        items = [x for x in items if tag in (x.get("tags") or [])]
+    return items
+def _dup_key(item: dict) -> tuple:
+    title = "".join(ch for ch in (item.get("title") or "").lower() if ch.isalnum())
+    dur = round(float(item.get("duration") or 0) / 5) * 5  # 5 秒容差
+    return (title, dur)
+def find_duplicate_collection(path: Path | None = None) -> list[list[dict]]:
+    """重複偵測：同標題（去符號）＋時長相差 ≤10 秒，或同輸出檔名。"""
+    items = load_collection(path)
+    parent = list(range(len(items)))
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]; i = parent[i]
+        return i
+    def union(i, j):
+        parent[find(i)] = find(j)
+    for i in range(len(items)):
+        for j in range(i + 1, len(items)):
+            a, b = items[i], items[j]
+            same_title = _dup_key(a)[0] and _dup_key(a)[0] == _dup_key(b)[0]
+            close_dur = abs(float(a.get("duration") or 0)
+                            - float(b.get("duration") or 0)) <= 10
+            base_a = Path(a.get("output") or "").name.lower()
+            same_file = bool(base_a) and base_a == Path(b.get("output") or "").name.lower()
+            if (same_title and close_dur) or same_file:
+                union(i, j)
+    groups: dict[int, list[dict]] = {}
+    for i, x in enumerate(items):
+        groups.setdefault(find(i), []).append(x)
+    return [g for g in groups.values() if len(g) > 1]
+def backup_collection(out_path: Path, path: Path | None = None) -> Path:
+    """備份收藏目錄 JSON（連版本同時間，方便還原核對）。"""
+    import datetime as _dt
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {"app": "DiscToVideo", "version": VERSION,
+               "exported_at": _dt.datetime.now().isoformat(timespec="seconds"),
+               "items": load_collection(path)}
+    out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2),
+                        encoding="utf-8")
+    return out_path
+def restore_collection(in_path: Path, path: Path | None = None,
+                       merge: bool = True) -> int:
+    """還原收藏目錄；merge=True 合併去重（同輸出保留較新），False 全取代。
+    回傳還原後總數。檔案唔啱格式就 raise ValueError，唔會整爛現有目錄。"""
+    data = json.loads(Path(in_path).read_text(encoding="utf-8"))
+    items_in = data.get("items") if isinstance(data, dict) else data
+    if not isinstance(items_in, list) or not all(isinstance(x, dict) for x in items_in):
+        raise ValueError("備份檔格式唔啱：搵唔到收藏清單。")
+    if not merge:
+        _write_collection(items_in[:1000], path)
+        return len(items_in[:1000])
+    merged = {x.get("output") or f"__{i}": x
+              for i, x in enumerate(load_collection(path))}
+    for x in items_in:
+        key = x.get("output") or f"__in{len(merged)}"
+        old = merged.get(key)
+        if old is None or str(x.get("time") or "") >= str(old.get("time") or ""):
+            merged[key] = x
+    items = sorted(merged.values(), key=lambda x: str(x.get("time") or ""),
+                   reverse=True)[:1000]
+    _write_collection(items, path)
+    return len(items)
+def cover_wall_data(path: Path | None = None, query: str = "", year: str = "",
+                    tag: str = "") -> list[dict]:
+    """封面牆資料：標題/封面/日期/標籤/輸出，封面唔存在就誠實標示。"""
+    out = []
+    for x in filter_collection(query, year, tag, path):
+        cover = x.get("cover") or ""
+        out.append({"title": x.get("title") or "未命名", "cover": cover,
+                    "cover_exists": bool(cover and Path(cover).exists()),
+                    "date": x.get("date") or "", "year": _collection_year(x),
+                    "tags": list(x.get("tags") or []),
+                    "duration": float(x.get("duration") or 0),
+                    "output": x.get("output") or ""})
+    return out
+
+# ---------------------------------------------------------------- v2.7 轉換品質報告
+def _fps_of(stream: dict) -> float:
+    for key in ("avg_frame_rate", "r_frame_rate"):
+        v = str(stream.get(key) or "")
+        if "/" in v:
+            try:
+                n, d = v.split("/", 1)
+                if float(d):
+                    return float(n) / float(d)
+            except ValueError:
+                pass
+        elif v:
+            try:
+                return float(v)
+            except ValueError:
+                pass
+    return 0.0
+def quality_report(path: Path, verify: bool = False) -> dict:
+    """一頁品質報告資料：流暢幀率、音畫同步（音/影時長差）、字幕軌、
+    檔案大小、解碼驗證（verify=True 先做全片解碼＋SHA-256）。"""
+    path = Path(path)
+    info = probe_file(path) if path.exists() else {}
+    streams = info.get("streams") or []
+    fmt = info.get("format") or {}
+    video = next((s for s in streams if s.get("codec_type") == "video"
+                  and not (s.get("disposition") or {}).get("attached_pic")), None)
+    audios = [s for s in streams if s.get("codec_type") == "audio"]
+    subs = [s for s in streams if s.get("codec_type") == "subtitle"]
+    def _dur(s):
+        try:
+            return float(s.get("duration") or 0)
+        except (TypeError, ValueError):
+            return 0.0
+    vdur = _dur(video) if video else 0.0
+    adur = max((_dur(a) for a in audios), default=0.0)
+    total = float(fmt.get("duration") or vdur or adur or 0)
+    sync_diff = abs(vdur - adur) if vdur and adur else 0.0
+    fps = _fps_of(video) if video else 0.0
+    report = {
+        "file": path.name, "path": str(path), "exists": path.exists(),
+        "size_bytes": path.stat().st_size if path.exists() else 0,
+        "duration_seconds": total,
+        "video": ({"codec": video.get("codec_name"), "width": video.get("width"),
+                   "height": video.get("height"), "fps": round(fps, 3),
+                   "field_order": video.get("field_order") or "progressive"}
+                  if video else None),
+        "smooth": bool(fps >= 48 or (video and fps >= 23)),
+        "audio_tracks": [{"codec": a.get("codec_name"),
+                          "channels": a.get("channels"),
+                          "language": (a.get("tags") or {}).get("language", "")}
+                         for a in audios],
+        "subtitle_tracks": [{"codec": s.get("codec_name"),
+                             "language": (s.get("tags") or {}).get("language", "")}
+                            for s in subs],
+        "av_sync_diff_seconds": round(sync_diff, 3),
+        "av_sync_ok": sync_diff <= 0.5,
+        "decode_ok": None, "sha256": "",
+    }
+    if verify and path.exists() and FFMPEG:
+        import hashlib
+        r = subprocess.run([FFMPEG, "-v", "error", "-i", str(path),
+                            "-f", "null", "-"], capture_output=True,
+                           text=True, timeout=3600)
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                h.update(chunk)
+        report["decode_ok"] = r.returncode == 0 and not r.stderr.strip()
+        report["sha256"] = h.hexdigest()
+    report["ok"] = bool(report["exists"] and report["smooth"]
+                        and report["av_sync_ok"]
+                        and report["decode_ok"] is not False)
+    return report
+def quality_report_text(report: dict, lang: str = "zh-Hant",
+                        simple: bool = False) -> str:
+    fps = (report.get("video") or {}).get("fps") or 0
+    if simple:
+        if report.get("ok"):
+            return tr("quality_simple_ok", lang).format(
+                fps=f"{fps:g}", size=fmt_size(report.get("size_bytes") or 0))
+        return tr("quality_simple_warn", lang)
+    v = report.get("video") or {}
+    lines = [f"{tr('quality_report', lang)}：{report.get('file')}",
+             f"時長 {fmt_duration(report.get('duration_seconds') or 0)}｜"
+             f"大小 {fmt_size(report.get('size_bytes') or 0)}",
+             f"畫面 {v.get('codec') or '—'} {v.get('width') or '—'}x{v.get('height') or '—'}"
+             f"｜幀率 {fps:g} fps｜{v.get('field_order') or '—'}"
+             f"｜流暢 {'✓' if report.get('smooth') else '⚠'}",
+             f"音畫同步：音/影時長差 {report.get('av_sync_diff_seconds')} 秒"
+             f"（{'✓ 同步' if report.get('av_sync_ok') else '⚠ 可能唔同步'}）",
+             "音軌：" + ("、".join(f"{a['codec']} {a['channels']}ch {a['language']}"
+                                    for a in report.get("audio_tracks") or []) or "冇"),
+             "字幕軌：" + ("、".join(f"{s['codec']} {s['language']}"
+                                      for s in report.get("subtitle_tracks") or []) or "冇"),
+             "解碼驗證：" + ("未做" if report.get("decode_ok") is None
+                             else "✓ 通過" if report["decode_ok"] else "✗ 發現錯誤")]
+    if report.get("sha256"):
+        lines.append(f"SHA-256：{report['sha256']}")
+    return "\n".join(lines)
+def export_quality_report(path: Path, out_path: Path, verify: bool = False,
+                          lang: str = "zh-Hant") -> Path:
+    """匯出品質報告（.html 大字一頁 / .md / .json）。"""
+    import html as _html
+    report = quality_report(path, verify=verify)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    suffix = out_path.suffix.lower()
+    if suffix == ".json":
+        out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2),
+                            encoding="utf-8")
+    elif suffix in (".md", ".txt"):
+        out_path.write_text("# " + quality_report_text(report, lang) + "\n",
+                            encoding="utf-8")
+    else:
+        body = _html.escape(quality_report_text(report, lang)).replace("\n", "<br>")
+        simple = _html.escape(quality_report_text(report, lang, simple=True))
+        out_path.write_text(
+            f"<!DOCTYPE html>\n<html lang=\"{lang}\"><head><meta charset=\"utf-8\">"
+            f"<title>{_html.escape(report['file'])} — 品質報告</title>"
+            "<style>body{font-family:sans-serif;margin:32px;color:#111;font-size:20px;"
+            "line-height:1.7}h1{font-size:30px}.simple{font-size:24px;background:#ecfeff;"
+            "padding:16px 20px;border-radius:12px}</style></head><body>"
+            f"<h1>✅ 品質報告</h1><p class='simple'>{simple}</p><p>{body}</p>"
+            "<footer><p>由 DiscToVideo 匯出</p></footer></body></html>\n",
+            encoding="utf-8")
+    return out_path
+
+
 def run_gui() -> int:
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
@@ -3261,7 +3546,8 @@ def run_gui() -> int:
     style.configure("TRadiobutton", font=("", 11))
 
     state = {"jobs": [], "cancel": threading.Event(), "busy": False,
-             "track_vars": {}, "queue": load_queue(), "i18n": [], "queue_paused": False}
+             "track_vars": {}, "queue": load_queue(), "i18n": [], "queue_paused": False,
+             "last_output": ""}
     cfg = load_config()
     lang = cfg.get("lang") if cfg.get("lang") in LANGS else "zh-Hant"
     lang_var = tk.StringVar(value=LANGS[lang])
@@ -3448,6 +3734,11 @@ def run_gui() -> int:
     reg(ttk.Button(trow2, text=T("chapter_menu"),
                    command=lambda: export_chapter_menu_current()), "chapter_menu").pack(
         side="left")
+    reg(ttk.Button(trow2, text=T("quality_report"),
+                   command=lambda: show_quality()), "quality_report").pack(
+        side="left", padx=6)
+    reg(ttk.Button(trow2, text=T("wizard"),
+                   command=lambda: show_wizard()), "wizard").pack(side="left")
 
 
     # ---------------- 普通模式：大字大掣三步搞掂 ----------------
@@ -3533,6 +3824,12 @@ def run_gui() -> int:
     reg(ttk.Button(normal_frame, text=T("collection"), style="Huge.TButton",
                    command=lambda: show_collection()),
         "collection").pack(fill="x", pady=(10, 0))
+    reg(ttk.Button(normal_frame, text=T("quality_report"), style="Huge.TButton",
+                   command=lambda: show_quality()),
+        "quality_report").pack(fill="x", pady=(10, 0))
+    reg(ttk.Button(normal_frame, text=T("wizard"),
+                   command=lambda: show_wizard()),
+        "wizard").pack(fill="x", pady=(10, 0))
 
     def toggle_queue_pause():
         state["queue_paused"] = not state["queue_paused"]
@@ -3754,38 +4051,200 @@ def run_gui() -> int:
             "upload_open").pack(side="left", padx=8)
 
 
+
+    def show_wizard():
+        """首次引導精靈：一次一問大字大掣，可跳過/返回/重開。"""
+        answers = wizard_defaults(load_config())
+        win = tk.Toplevel(root); win.title(T("wizard")); win.geometry("720x620")
+        win.transient(root)
+        box = ttk.Frame(win, padding=28); box.pack(fill="both", expand=True)
+        prog_var = tk.StringVar(); q_var = tk.StringVar()
+        ttk.Label(box, textvariable=prog_var, foreground="#0e7490",
+                  font=("", 13)).pack(anchor="w", pady=(0, 8))
+        ttk.Label(box, textvariable=q_var, wraplength=640,
+                  font=("", 22, "bold")).pack(anchor="w", pady=(0, 20))
+        opts = ttk.Frame(box); opts.pack(fill="x")
+        nav = ttk.Frame(box); nav.pack(fill="x", pady=(24, 0))
+        step = {"i": 0}
+        def finish():
+            cfg2 = apply_wizard_answers(load_config(), answers)
+            save_config(cfg2)
+            mode_var.set(cfg2["mode"]); set_mode(cfg2["mode"])
+            font_var.set(cfg2["font_scale"]); output_var.set(cfg2["output"])
+            if cfg2["lang"] != lang:
+                lang_var.set(LANGS[cfg2["lang"]]); switch_lang()
+            apply_a11y()
+            status_var.set(T("wizard_done"))
+            win.destroy()
+            if cfg2.get("ai_translate_wanted"):
+                set_mode("advanced"); show_ai_translate()
+        def render():
+            for w in opts.winfo_children():
+                w.destroy()
+            for w in nav.winfo_children():
+                w.destroy()
+            i = step["i"]
+            prog_var.set(T("wizard_progress").format(n=i + 1, total=len(WIZARD_STEPS)))
+            key = WIZARD_STEPS[i]
+            def choose(field, value, advance=True):
+                answers[field] = value
+                if advance:
+                    step["i"] += 1
+                    finish() if step["i"] >= len(WIZARD_STEPS) else render()
+            def big(text, cmd):
+                ttk.Button(opts, text=text, style="Huge.TButton",
+                           command=cmd).pack(fill="x", pady=6)
+            if key == "mode":
+                q_var.set(T("wizard_welcome") + "\n\n" + T("wizard_q_mode"))
+                big(T("wizard_mode_normal"), lambda: choose("mode", "normal"))
+                big(T("wizard_mode_advanced"), lambda: choose("mode", "advanced"))
+            elif key == "lang":
+                q_var.set(T("wizard_q_lang"))
+                for code, name in LANGS.items():
+                    big(name, lambda c=code: choose("lang", c))
+            elif key == "font_scale":
+                q_var.set(T("wizard_q_font"))
+                for scale in FONT_SCALES:
+                    big(T("wizard_font_" + scale),
+                        lambda v=scale: choose("font_scale", v))
+            elif key == "output":
+                q_var.set(T("wizard_q_output") + "\n" + answers["output"])
+                big(T("wizard_output_default"), lambda: choose("output", answers["output"]))
+                def pick_out():
+                    chosen_dir = filedialog.askdirectory()
+                    if chosen_dir:
+                        choose("output", chosen_dir)
+                big(T("wizard_output_pick"), pick_out)
+            else:
+                q_var.set(T("wizard_q_ai"))
+                big(T("wizard_ai_yes"), lambda: choose("ai_translate", True))
+                big(T("wizard_ai_no"), lambda: choose("ai_translate", False))
+            if i > 0:
+                ttk.Button(nav, text=T("wizard_back"),
+                           command=lambda: (step.__setitem__("i", i - 1), render())
+                           ).pack(side="left")
+            ttk.Button(nav, text=T("wizard_skip"), command=finish).pack(side="right")
+        render()
+
+    def show_quality(path_str=""):
+        target = path_str or state.get("last_output") or ""
+        if not target or not Path(target).exists():
+            chosen_file = filedialog.askopenfilename(
+                title=T("quality_report"),
+                filetypes=[("影片", "*.mp4 *.mkv *.mov *.mp3"), ("全部", "*.*")])
+            if not chosen_file:
+                status_var.set(T("quality_none")); return
+            target = chosen_file
+        status_var.set(T("quality_report") + "…")
+        def work():
+            report = quality_report(Path(target), verify=True)
+            def show():
+                win = tk.Toplevel(root); win.title(T("quality_report"))
+                win.geometry("760x600")
+                frmq = ttk.Frame(win, padding=24); frmq.pack(fill="both", expand=True)
+                ttk.Label(frmq, text=quality_report_text(
+                    report, lang, simple=mode_var.get() == "normal"),
+                    wraplength=680, font=("", 16, "bold")).pack(anchor="w", pady=(0, 16))
+                ttk.Label(frmq, text=quality_report_text(report, lang),
+                          wraplength=680, font=("", 13)).pack(anchor="w")
+                def export():
+                    out = filedialog.asksaveasfilename(
+                        defaultextension=".html",
+                        initialfile=Path(target).stem + "_品質報告.html",
+                        filetypes=[("HTML", "*.html"), ("Markdown", "*.md"),
+                                   ("JSON", "*.json")])
+                    if out:
+                        export_quality_report(Path(target), Path(out),
+                                              verify=True, lang=lang)
+                        status_var.set(out)
+                ttk.Button(frmq, text=T("quality_export"), style="Huge.TButton",
+                           command=export).pack(fill="x", pady=(20, 0))
+                status_var.set(quality_report_text(report, lang, simple=True))
+            root.after(0, show)
+        threading.Thread(target=work, daemon=True).start()
+
     def show_collection():
-        win = tk.Toplevel(root); win.title(T("collection")); win.geometry("760x560")
+        win = tk.Toplevel(root); win.title(T("collection")); win.geometry("860x680")
         frm2 = ttk.Frame(win, padding=20); frm2.pack(fill="both", expand=True)
-        q_var = tk.StringVar()
-        srow2 = ttk.Frame(frm2); srow2.pack(fill="x", pady=(0, 10))
+        q_var = tk.StringVar(); year_var = tk.StringVar(value=T("collection_all"))
+        tagf_var = tk.StringVar(value=T("collection_all"))
+        wall_var = tk.BooleanVar(value=False)
+        srow2 = ttk.Frame(frm2); srow2.pack(fill="x", pady=(0, 8))
         ttk.Label(srow2, text=T("collection_search"), font=("", 13)).pack(side="left")
         ttk.Entry(srow2, textvariable=q_var, font=("", 13)).pack(
             side="left", fill="x", expand=True, padx=8)
-        lb = tk.Listbox(frm2, font=("", 13), height=14)
+        ttk.Checkbutton(srow2, text=T("collection_wall"), variable=wall_var,
+                        command=lambda: refresh()).pack(side="left")
+        frow = ttk.Frame(frm2); frow.pack(fill="x", pady=(0, 8))
+        ttk.Label(frow, text=T("collection_year")).pack(side="left")
+        year_box = ttk.Combobox(frow, textvariable=year_var, state="readonly",
+                                width=10, values=[T("collection_all")] + collection_years())
+        year_box.pack(side="left", padx=(4, 12))
+        ttk.Label(frow, text=T("collection_tag_filter")).pack(side="left")
+        tag_box = ttk.Combobox(frow, textvariable=tagf_var, state="readonly",
+                               width=16, values=[T("collection_all")] + collection_tags_all())
+        tag_box.pack(side="left", padx=4)
+        info_var = tk.StringVar()
+        ttk.Label(frm2, textvariable=info_var, foreground="#0e7490").pack(
+            anchor="w", pady=(0, 6))
+        lb = tk.Listbox(frm2, font=("", 13), height=13)
         lb.pack(fill="both", expand=True)
+        wall = tk.Canvas(frm2, highlightthickness=0)
+        wall_inner = ttk.Frame(wall)
+        wall.create_window((0, 0), window=wall_inner, anchor="nw")
         items = []
         def refresh(*_a):
             nonlocal items
-            items = search_collection(q_var.get())
-            lb.delete(0, "end")
-            if not items:
-                lb.insert("end", T("collection_empty"))
-            for x in items:
-                lb.insert("end", f"{x.get('date','')}  {x.get('title','')}  "
-                                 f"{fmt_duration(float(x.get('duration') or 0))}  "
-                                 + (", ".join(x.get("tags") or [])))
-        q_var.trace_add("write", refresh); refresh()
+            year = "" if year_var.get() == T("collection_all") else year_var.get()
+            tag = "" if tagf_var.get() == T("collection_all") else tagf_var.get()
+            items = filter_collection(q_var.get(), year, tag)
+            dups = find_duplicate_collection()
+            info_var.set(T("collection_count").format(count=len(items)) + "　" + (
+                T("collection_duplicates").format(count=len(dups)) if dups
+                else T("collection_no_duplicates")))
+            if wall_var.get():
+                lb.pack_forget(); wall.pack(fill="both", expand=True)
+                for w in wall_inner.winfo_children():
+                    w.destroy()
+                if not items:
+                    ttk.Label(wall_inner, text=T("collection_empty"),
+                              font=("", 14)).pack(padx=12, pady=12)
+                for idx, x in enumerate(cover_wall_data(query=q_var.get(),
+                                                       year=year, tag=tag)):
+                    card = ttk.Frame(wall_inner, padding=10, relief="groove")
+                    card.grid(row=idx // 3, column=idx % 3, padx=8, pady=8, sticky="nsew")
+                    ttk.Label(card, text="🖼" if x["cover_exists"] else "💿",
+                              font=("", 36)).pack()
+                    ttk.Label(card, text=x["title"], font=("", 13, "bold"),
+                              wraplength=200).pack()
+                    ttk.Label(card, text=f"{x['date']}　{fmt_duration(x['duration'])}"
+                              + ("　" + ", ".join(x["tags"]) if x["tags"] else ""),
+                              wraplength=200).pack()
+                wall.configure(scrollregion=wall.bbox("all"))
+            else:
+                wall.pack_forget(); lb.pack(fill="both", expand=True)
+                lb.delete(0, "end")
+                if not items:
+                    lb.insert("end", T("collection_empty"))
+                for x in items:
+                    lb.insert("end", f"{x.get('date','')}  {x.get('title','')}  "
+                                     f"{fmt_duration(float(x.get('duration') or 0))}  "
+                                     + (", ".join(x.get("tags") or [])))
+        q_var.trace_add("write", refresh)
+        year_box.bind("<<ComboboxSelected>>", refresh)
+        tag_box.bind("<<ComboboxSelected>>", refresh)
+        refresh()
         tag_var = tk.StringVar()
         trow3 = ttk.Frame(frm2); trow3.pack(fill="x", pady=(10, 0))
         ttk.Label(trow3, text=T("collection_tags")).pack(side="left")
         ttk.Entry(trow3, textvariable=tag_var).pack(side="left", fill="x", expand=True, padx=8)
         def chosen():
             sel = lb.curselection()
-            return items[sel[0]] if sel and items else None
+            return items[sel[0]] if sel and items and not wall_var.get() else None
         def save_tags():
             x = chosen()
             if x and set_collection_tags(x["output"], tag_var.get().split(",")):
+                tag_box.configure(values=[T("collection_all")] + collection_tags_all())
                 refresh()
         def open_item():
             x = chosen()
@@ -3799,10 +4258,31 @@ def run_gui() -> int:
                 fmt = Path(path).suffix.lstrip(".").lower() or "md"
                 export_collection(Path(path), fmt if fmt in ("md", "csv", "json") else "md")
                 status_var.set(path)
+        def backup():
+            path = filedialog.asksaveasfilename(
+                defaultextension=".json", initialfile="收藏目錄備份.json",
+                filetypes=[("JSON", "*.json")])
+            if path:
+                backup_collection(Path(path)); status_var.set(path)
+        def restore():
+            path = filedialog.askopenfilename(filetypes=[("JSON", "*.json")])
+            if not path:
+                return
+            try:
+                total = restore_collection(Path(path), merge=True)
+                year_box.configure(values=[T("collection_all")] + collection_years())
+                tag_box.configure(values=[T("collection_all")] + collection_tags_all())
+                refresh(); status_var.set(T("collection_count").format(count=total))
+            except Exception as e:
+                messagebox.showerror(APP_NAME, str(e))
         brow = ttk.Frame(frm2); brow.pack(fill="x", pady=(12, 0))
         ttk.Button(brow, text=T("open_out"), command=open_item).pack(side="left")
         ttk.Button(brow, text="儲存標籤", command=save_tags).pack(side="left", padx=6)
         ttk.Button(brow, text=T("collection_export"), command=export_list).pack(side="left")
+        brow2 = ttk.Frame(frm2); brow2.pack(fill="x", pady=(8, 0))
+        ttk.Button(brow2, text=T("collection_backup"), command=backup).pack(side="left")
+        ttk.Button(brow2, text=T("collection_restore"), command=restore).pack(
+            side="left", padx=6)
 
     def export_chapter_menu_current():
         jobs = state["jobs"]
@@ -4248,6 +4728,8 @@ def run_gui() -> int:
                                                          status_var.set(m)))
                 r = convert(job, preset, out_dir, hw, prog, state["cancel"], smooth, pro)
                 done += r.ok
+                if r.ok and r.output:
+                    state["last_output"] = str(r.output)
                 root.after(0, say, ("✓ " if r.ok else "✗ ") + r.message)
                 for w in r.warnings:
                     root.after(0, say, "注意：" + w)
@@ -4372,6 +4854,12 @@ def run_gui() -> int:
         root.after(600, show_collection)
     elif _open == "ai_translate":
         set_mode("advanced"); root.after(600, show_ai_translate)
+    elif _open == "wizard":
+        root.after(600, show_wizard)
+    elif _open == "quality":
+        root.after(600, lambda: show_quality(os.environ.get("DISC2VIDEO_QUALITY_FILE", "")))
+    elif wizard_needed(load_config()) and not os.environ.get("DISC2VIDEO_NO_WIZARD"):
+        root.after(800, show_wizard)
     root.mainloop()
     return 0
 
@@ -4494,6 +4982,24 @@ def main() -> int:
                     help="匯出收藏清單（.md/.csv/.json）")
     ap.add_argument("--chapter-menu", action="store_true",
                     help="匯出章節選單 HTML 去輸出資料夾")
+    ap.add_argument("--wizard", action="store_true",
+                    help="顯示首次引導精靈步驟同目前設定（圖形介面首次開啟自動彈出）")
+    ap.add_argument("--reset-wizard", action="store_true",
+                    help="重置引導精靈，下次開圖形介面再問一次")
+    ap.add_argument("--collection-year", default="", metavar="年份",
+                    help="收藏目錄按年份篩選")
+    ap.add_argument("--collection-tag", default="", metavar="標籤",
+                    help="收藏目錄按標籤篩選")
+    ap.add_argument("--collection-duplicates", action="store_true",
+                    help="偵測可能重複收藏")
+    ap.add_argument("--collection-backup", default="", metavar="檔案",
+                    help="備份收藏目錄 JSON")
+    ap.add_argument("--collection-restore", default="", metavar="檔案",
+                    help="還原收藏目錄（合併去重）")
+    ap.add_argument("--quality-report", default="", metavar="影片檔",
+                    help="轉換品質報告：流暢/音畫同步/字幕軌/大小/驗證")
+    ap.add_argument("--quality-export", default="", metavar="檔案",
+                    help="匯出品質報告（.html/.md/.json，配合 --quality-report）")
     ap.add_argument("--version", action="version", version=f"{APP_NAME} {VERSION}")
     args = ap.parse_args()
     if getattr(args, "check_i18n", False):
@@ -4591,8 +5097,47 @@ def main() -> int:
         print(export_collection(Path(args.collection_export),
                                 fmt if fmt in ("md", "csv", "json") else "md"))
         return 0
-    if args.collection or args.collection_search:
-        items = search_collection(args.collection_search)
+    if args.wizard:
+        cfg = load_config()
+        print(tr("wizard_welcome", args.lang))
+        for i, step_name in enumerate(WIZARD_STEPS, 1):
+            print(tr("wizard_progress", args.lang).format(n=i, total=len(WIZARD_STEPS))
+                  + f"：{step_name}")
+        print(wizard_defaults(cfg))
+        print("已完成引導" if not wizard_needed(cfg) else "未完成引導：開圖形介面會自動彈出，可跳過。")
+        return 0
+    if args.reset_wizard:
+        save_config(reset_wizard(load_config()))
+        print("引導精靈已重置，下次開圖形介面會再問一次。")
+        return 0
+    if args.collection_backup:
+        print(backup_collection(Path(args.collection_backup))); return 0
+    if args.collection_restore:
+        try:
+            total = restore_collection(Path(args.collection_restore), merge=True)
+        except Exception as e:
+            print(str(e), file=sys.stderr); return 2
+        print(tr("collection_count", args.lang).format(count=total)); return 0
+    if args.collection_duplicates:
+        dups = find_duplicate_collection()
+        print(tr("collection_duplicates", args.lang).format(count=len(dups))
+              if dups else tr("collection_no_duplicates", args.lang))
+        for group in dups:
+            for x in group:
+                print(f"  {x.get('date','')}  {x.get('title','')}  {x.get('output','')}")
+        return 0
+    if args.quality_report:
+        target = Path(args.quality_report)
+        if args.quality_export:
+            print(export_quality_report(target, Path(args.quality_export),
+                                        verify=True, lang=args.lang))
+        report = quality_report(target, verify=True)
+        print(quality_report_text(report, args.lang, simple=True))
+        print(quality_report_text(report, args.lang))
+        return 0 if report["ok"] else 1
+    if args.collection or args.collection_search or args.collection_year or args.collection_tag:
+        items = filter_collection(args.collection_search, args.collection_year,
+                                  args.collection_tag)
         if not items:
             print(tr("collection_empty", args.lang))
         for x in items:

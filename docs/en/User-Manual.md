@@ -31,3 +31,14 @@
   browse, search, tag and export the list from a big card in Normal mode.
 - **Chapter menu**: export chapters with thumbnails as one print-friendly
   page so family members can pick a part to watch.
+
+## What's new in v2.7
+- **First-time setup guide**: on first launch the app asks one big-text
+  question at a time (mode, language, text size, save location, optional
+  subtitle-translation AI). Skip everything to use defaults; reopen it anytime
+  with the "🧭 First-time setup guide" button.
+- **Collection upgrades**: cover-wall browsing, filter by year or tag,
+  duplicate detection, and catalogue backup/restore (merge without duplicates).
+- **Quality report**: after converting, press "✅ Quality report" for a
+  one-page summary (smoothness/fps, audio-video sync, tracks, file size,
+  decode verification), exportable as HTML/Markdown/JSON.
