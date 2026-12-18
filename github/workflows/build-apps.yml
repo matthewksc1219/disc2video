@@ -1,0 +1,47 @@
+name: Build Disc2Video apps (no Python needed for users)
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: macos-14        # Apple Silicon .app
+            artifact: Disc2Video-mac-arm64
+            path: dist/Disc2Video-mac.zip
+          - os: macos-15-intel  # Intel .app
+            artifact: Disc2Video-mac-intel
+            path: dist/Disc2Video-mac.zip
+          - os: windows-latest  # .exe
+            artifact: Disc2Video-windows
+            path: dist/Disc2Video.exe
+          - os: ubuntu-latest   # Linux binary
+            artifact: Disc2Video-linux
+            path: dist/Disc2Video
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PyInstaller
+        run: pip install pyinstaller pillow
+      - name: Generate app icon
+        run: python packaging/make_icons.py
+      - name: Bundle all codecs (users install nothing)
+        run: python packaging/fetch_codecs.py
+      - name: Build
+        run: pyinstaller --clean --noconfirm packaging/Disc2Video.spec
+      - name: Zip macOS app (ad-hoc signed)
+        if: runner.os == 'macOS'
+        run: |
+          codesign --force --deep --sign - dist/Disc2Video.app || true
+          ditto -c -k --keepParent dist/Disc2Video.app dist/Disc2Video-mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.path }}
