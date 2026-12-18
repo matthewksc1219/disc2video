@@ -21,16 +21,22 @@
 - Bottom buttons hidden with large fonts? The window scrolls — scroll down.
 
 ## What's new in v2.6
-- **Subtitle translation guide (Advanced, optional)**: provider recommendations
-  by budget/privacy, step-by-step sign-up, up to 3 key slots stored locally
-  only, connection test, and SRT translation (Traditional/Simplified/English)
-  with your own key. Usage is billed to your provider account; without a key
-  the original subtitles are exported unchanged. Ollama offers free local
-  translation for maximum privacy.
+- **Subtitle translation guide (Advanced, optional, free first)**:
+  recommendations in order: (1) local AI (Ollama / LM Studio / Jan / GPT4All /
+  llama.cpp - runs entirely on your computer, nothing uploaded, no key, with
+  step-by-step install/model/server guidance plus hardware and model-size
+  notes), (2) free-tier cloud (Groq / OpenRouter free models, no card),
+  (3) paid optional (DeepSeek / Qwen / OpenAI, charges clearly shown).
+  Up to 5 slots (including keyless local ones), keys stored locally only.
+  If quota runs out or a connection fails, the next slot is tried and finally
+  the original subtitles are kept - no paid-upgrade prompts.
 - **My collection**: finished conversions are catalogued automatically;
   browse, search, tag and export the list from a big card in Normal mode.
 - **Chapter menu**: export chapters with thumbnails as one print-friendly
   page so family members can pick a part to watch.
+
+## What's new in v2.8
+- Free-first subtitle-translation AI (local, nothing uploaded, then free-tier cloud, then paid optional); 5 slots; quota exhaustion keeps original subtitles.
 
 ## What's new in v2.7
 - **First-time setup guide**: on first launch the app asks one big-text

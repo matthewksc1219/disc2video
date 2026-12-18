@@ -528,10 +528,10 @@ check("AI 槽位儲存遮罩", st["has_key"] and "testkey" not in st["key_masked
       and d.ai_slot_status(key_file)["1"]["provider"] == "deepseek", st["key_masked"])
 check("AI Key 檔權限 600", _stat.S_IMODE(_os.stat(key_file).st_mode) == 0o600)
 try:
-    d.save_ai_slot(4, "openai", "sk-x", path=key_file); _bad = False
+    d.save_ai_slot(6, "openai", "sk-x", path=key_file); _bad = False
 except ValueError:
     _bad = True
-check("AI 槽位上限 3", _bad)
+check("AI 槽位上限 5", _bad)
 check("AI 估供應商", d.guess_ai_provider("sk-or-abc") == "openrouter"
       and d.guess_ai_provider("sk-abc") == "openai")
 check("AI 測試連線 mock", d.ai_test_connection(1, transport=lambda m: "OK",
@@ -676,6 +676,95 @@ check("v2.7 字串三語", all(all(d.STRINGS[k].get(l) for l in d.LANGS) for k i
        "collection_wall", "collection_duplicates", "collection_backup",
        "quality_report", "quality_simple_ok", "quality_export")),
       f"{len(d.STRINGS)} 字串")
+
+
+
+# 45) v2.8 免費優先推薦：本地 → 免費額度 → 付費可選
+rec28 = d.recommend_ai_providers()
+check("免費優先次序", rec28[:5] == ["ollama", "lmstudio", "jan", "gpt4all", "llamacpp"]
+      and rec28[5:7] == ["groq", "openrouter"]
+      and all(d.ai_provider_tier(k) == "paid" for k in rec28[7:]), " → ".join(rec28))
+check("免費預算唔推付費", all(d.ai_provider_tier(k) != "paid"
+      for k in d.recommend_ai_providers(budget="free")))
+check("私隱高只推本地", all(d.ai_provider_tier(k) in ("local", "custom")
+      for k in d.recommend_ai_providers(privacy="high")))
+guide28 = d.ai_provider_guide()
+check("引導清單層級硬件", guide28[0]["tier"] == "local" and guide28[0]["hardware"]
+      and guide28[0]["model_size"] and not guide28[0]["needs_key"]
+      and guide28[0]["tier_label"])
+for prov in ("ollama", "lmstudio", "jan", "gpt4all", "llamacpp"):
+    st28 = d.ai_signup_steps(prov)
+    assert any("唔使填 Key" in x for x in st28), prov
+    assert any("硬件要求" in x for x in st28), prov
+    assert any("模型大小" in x for x in st28), prov
+    assert any("完全唔上傳" in x for x in st28), prov
+check("本地五款逐步引導", True)
+check("免費額度唔綁卡引導", any("唔綁卡" in x for x in d.ai_signup_steps("groq"))
+      and any("唔會彈付費升級" in x for x in d.ai_signup_steps("openrouter")))
+check("付費明示收費引導", any("付費可選" in x for x in d.ai_signup_steps("openai"))
+      and "付費可選" in d.AI_PROVIDERS["deepseek"]["cost"])
+
+# 46) v2.8 槽位擴至 5（含本地免 Key）
+key28 = TMP / "ai_keys28.json"
+d.save_ai_slot(5, "lmstudio", "", path=key28)
+d.save_ai_slot(1, "groq", "gsk-test123456", path=key28)
+d.save_ai_slot(2, "ollama", "", path=key28)
+status28 = d.ai_slot_status(key28)
+check("槽位 5 本地免 Key", len(status28) == 5 and status28["5"]["local"]
+      and status28["5"]["has_key"] and not status28["5"]["needs_key"]
+      and status28["1"]["tier"] == "free")
+check("未指定槽位本地優先", [e["provider"] for e in d._ai_entries(path=key28)]
+      == ["ollama", "lmstudio", "groq"])
+check("本地測試連線 mock", d.ai_test_connection(5, transport=lambda m: "OK",
+      path=key28)["ok"])
+local_fail = d.ai_test_connection(5, transport=lambda m: (_ for _ in ()).throw(
+    ConnectionError("refused")), path=key28)
+check("本地連線失敗提示", not local_fail["ok"] and "本機伺服器" in local_fail["message"])
+
+# 47) v2.8 額度用完/失敗自動降級：試下一個槽位，最後保留原文唔彈付費
+def factory_quota_then_local(entry):
+    if entry["provider"] == "groq":
+        def boom(messages):
+            raise RuntimeError("429 quota exceeded")
+        return boom
+    return lambda messages: "1. Hello world\n2. Goodbye"
+key28b = TMP / "ai_keys28b.json"
+d.save_ai_slot(1, "groq", "gsk-test123456", path=key28b)
+d.save_ai_slot(2, "ollama", "", path=key28b)
+tr28 = d.translate_srt_text(srt_text, "en", path=key28b,
+                            transport_factory=factory_quota_then_local)
+check("本地優先翻譯成功", tr28["ok"] and tr28["provider"] == "ollama"
+      and "Hello world" in tr28["text"], tr28["message"])
+key28c = TMP / "ai_keys28c.json"
+d.save_ai_slot(1, "groq", "gsk-test123456", path=key28c)
+d.save_ai_slot(2, "openrouter", "sk-or-test123", path=key28c)
+def factory_quota_then_free(entry):
+    if entry["provider"] == "groq":
+        def boom(messages):
+            raise RuntimeError("429 rate limit")
+        return boom
+    return lambda messages: "1. Hello world\n2. Goodbye"
+tr28b = d.translate_srt_text(srt_text, "en", path=key28c,
+                             transport_factory=factory_quota_then_free)
+check("額度用完試下一個免費槽位", tr28b["ok"] and tr28b["provider"] == "openrouter")
+def factory_all_quota(entry):
+    def boom(messages):
+        raise RuntimeError("insufficient balance")
+    return boom
+tr28c = d.translate_srt_text(srt_text, "en", path=key28c,
+                             transport_factory=factory_all_quota)
+check("全部額度用完降級原文", tr28c["degraded"] and not tr28c["ok"]
+      and "你好世界" in tr28c["text"] and "唔會彈付費升級" in tr28c["message"]
+      and "本地免費" in tr28c["message"], tr28c["message"])
+tr28d = d.translate_srt_text(srt_text, "en", slot=1, path=key28b,
+                             transport_factory=factory_quota_then_local)
+check("指定槽位失敗降級原文", tr28d["degraded"] and "你好世界" in tr28d["text"]
+      and "額度" in tr28d["message"])
+
+# 48) v2.8 三語新字串
+check("v2.8 字串三語", all(all(d.STRINGS[k].get(l) for l in d.LANGS) for k in
+      ("ai_free_first", "ai_tier_local", "ai_tier_free", "ai_tier_paid",
+       "ai_local_no_key", "ai_degraded_original")), f"{len(d.STRINGS)} 字串")
 
 
 print(f"\n全部 {len(PASS)} 項測試通過 ✓  素材喺 {TMP}")

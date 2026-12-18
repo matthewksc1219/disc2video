@@ -28,5 +28,5 @@ if sys.platform == 'darwin':
     app = BUNDLE(exe, name='DiscToVideo.app', icon=None,
                  bundle_identifier='hk.disc2video.app',
                  info_plist={'CFBundleName': 'DiscToVideo',
-                             'CFBundleShortVersionString': '2.7.0',
+                             'CFBundleShortVersionString': '2.8.0',
                              'NSHighResolutionCapable': True})

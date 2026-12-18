@@ -46,7 +46,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 APP_NAME = "DiscToVideo 影片光碟轉檔"
-VERSION = "2.7.0"
+VERSION = "2.8.0"
 
 VIDEO_EXTS = {".vob", ".mpg", ".mpeg", ".dat", ".m2ts", ".mts", ".ts",
               ".mp4", ".mkv", ".mov", ".avi", ".wmv", ".flv", ".webm",
@@ -272,9 +272,9 @@ STRINGS = {
                     "zh-Hans": "隐私建议：家庭影片默认不公开／私人；有小朋友出镜要选儿童内容标示；只上传自己有权分享的内容。",
                     "en": "Privacy: family videos default to unlisted/private; mark content made for kids when children appear; only upload content you have the right to share."},
  "ai_translate": {"zh-Hant": "🌐 字幕翻譯引導（進階）", "zh-Hans": "🌐 字幕翻译引导（进阶）", "en": "🌐 Subtitle translation guide (advanced)"},
- "ai_hint": {"zh-Hant": "可選功能：用你自己申請嘅 AI Key 翻譯字幕，費用由你嘅供應商帳戶支付；Key 只存呢部電腦，唔會上傳去我哋伺服器。冇 Key 都可以照常轉檔同匯出原文字幕。",
-             "zh-Hans": "可选功能：用你自己申请的 AI Key 翻译字幕，费用由你的供应商账户支付；Key 只存这部电脑，不会上传到我们服务器。没有 Key 也可照常转档和导出原文字幕。",
-             "en": "Optional: translate subtitles with your own AI key; usage is billed to your provider account. Keys stay on this computer and are never uploaded to us. Without a key, converting and exporting original subtitles still work."},
+ "ai_hint": {"zh-Hant": "可選功能，免費優先：先用本地 AI（Ollama／LM Studio 等，完全喺你部電腦運行、唔上傳、唔使 Key），其次免費額度雲端，付費只係可選並會明示收費。Key 只存呢部電腦；額度用完或連線失敗會自動保留原文字幕，唔會彈付費升級。冇 AI 都可以照常轉檔同匯出原文字幕。",
+             "zh-Hans": "可选功能，免费优先：先用本地 AI（Ollama／LM Studio 等，完全在你电脑运行、不上传、不用 Key），其次免费额度云端，付费只是可选并会明示收费。Key 只存这部电脑；额度用完或连接失败会自动保留原文字幕，不会弹付费升级。没有 AI 也可照常转档和导出原文字幕。",
+             "en": "Optional, free first: local AI first (Ollama / LM Studio etc., runs entirely on your computer, nothing uploaded, no key), then free-tier cloud; paid options are optional and clearly marked. Keys stay on this computer. If quota runs out or a connection fails, original subtitles are kept automatically - no paid-upgrade prompts. Converting and exporting original subtitles work without any AI."},
  "ai_slot": {"zh-Hant": "Key 槽位", "zh-Hans": "Key 槽位", "en": "Key slot"},
  "ai_provider": {"zh-Hant": "供應商", "zh-Hans": "供应商", "en": "Provider"},
  "ai_key": {"zh-Hant": "API Key（只存本機）", "zh-Hans": "API Key（只存本机）", "en": "API key (stored locally only)"},
@@ -287,6 +287,13 @@ STRINGS = {
                "en": "No usable key: exported the original subtitles without translation. Add your own key in Advanced mode to translate."},
  "ai_pick_srt": {"zh-Hant": "揀 SRT 字幕檔翻譯", "zh-Hans": "选 SRT 字幕文件翻译", "en": "Choose an SRT file to translate"},
  "ai_target": {"zh-Hant": "譯做", "zh-Hans": "译为", "en": "Translate to"},
+ "ai_free_first": {"zh-Hant": "★ 免費優先次序：本地 AI（唔上傳）→ 免費額度雲端 → 付費可選", "zh-Hans": "★ 免费优先次序：本地 AI（不上传）→ 免费额度云端 → 付费可选", "en": "★ Free first: local AI (nothing uploaded) → free-tier cloud → paid optional"},
+ "ai_tier_local": {"zh-Hant": "本地免費・唔上傳", "zh-Hans": "本地免费・不上传", "en": "Local free, nothing uploaded"},
+ "ai_tier_free": {"zh-Hant": "雲端免費額度", "zh-Hans": "云端免费额度", "en": "Cloud free tier"},
+ "ai_tier_paid": {"zh-Hant": "付費可選（明示收費）", "zh-Hans": "付费可选（明示收费）", "en": "Paid optional (charges shown)"},
+ "ai_tier_custom": {"zh-Hant": "自訂伺服器", "zh-Hans": "自订服务器", "en": "Custom server"},
+ "ai_local_no_key": {"zh-Hant": "本地 AI 唔使 Key：安裝好、開咗本機伺服器就撳「測試連線」。", "zh-Hans": "本地 AI 不用 Key：安装好、开了本机服务器就按「测试连接」。", "en": "Local AI needs no key: install it, start its local server, then press Test connection."},
+ "ai_degraded_original": {"zh-Hant": "已自動保留原文字幕，唔會彈付費升級；可以改用本地免費 AI 再試。", "zh-Hans": "已自动保留原文字幕，不会弹付费升级；可以改用本地免费 AI 再试。", "en": "Original subtitles kept automatically, with no paid-upgrade prompt. You can retry with free local AI."},
  "collection": {"zh-Hant": "📚 我的收藏", "zh-Hans": "📚 我的收藏", "en": "📚 My collection"},
  "collection_empty": {"zh-Hant": "收藏目錄仲係空嘅：轉換完成後會自動加入。", "zh-Hans": "收藏目录还是空的：转换完成后会自动加入。", "en": "Your collection is empty. Finished conversions are added automatically."},
  "collection_search": {"zh-Hant": "搜尋標題／標籤", "zh-Hans": "搜索标题／标签", "en": "Search title / tags"},
@@ -2871,75 +2878,169 @@ def batch_rename(paths: list[Path], template: str, start: int = 1,
 # 費用自付明示；冇 Key 誠實降級，唔假裝翻譯咗。測試用 mock transport，
 # 唔會真連外部 API。
 AI_KEY_FILE = CONFIG_DIR / "ai_keys.json"
-AI_KEY_SLOTS = 3
+AI_KEY_SLOTS = 5  # 最多 5 個槽位（含本地免 Key 槽位）
+# tier: local=本地免費唔上傳 / free=雲端免費額度 / paid=付費可選明示收費 / custom
+AI_TIER_ORDER = {"local": 0, "free": 1, "paid": 2, "custom": 3}
 AI_PROVIDERS = {
-    "openai": {"name": "OpenAI", "base_url": "https://api.openai.com/v1",
-               "model": "gpt-4o-mini", "signup_url": "https://platform.openai.com/api-keys",
-               "cost": "按用量收費，細模型平；價錢以官網為準",
-               "privacy": "字幕文字會傳去 OpenAI 處理",
-               "best_for": "質素穩定、文件齊全"},
-    "deepseek": {"name": "DeepSeek", "base_url": "https://api.deepseek.com/v1",
-                 "model": "deepseek-chat", "signup_url": "https://platform.deepseek.com/api_keys",
-                 "cost": "按用量收費，通常較平；價錢以官網為準",
-                 "privacy": "字幕文字會傳去 DeepSeek 處理",
-                 "best_for": "預算優先、中文唔錯"},
-    "qwen": {"name": "通義千問 Qwen（阿里雲）",
+    "ollama": {"name": "Ollama（本地，唔使 Key）", "tier": "local",
+               "base_url": "http://localhost:11434/v1", "model": "qwen2.5",
+               "signup_url": "https://ollama.com/download", "needs_key": False,
+               "cost": "完全免費，用自己電腦算力；要自己安裝同下載模型",
+               "privacy": "全本機處理，字幕唔出呢部電腦（私隱最好）",
+               "best_for": "私隱優先、唔想畀錢、最易上手",
+               "hardware": "建議 8GB RAM 起（細模型）；16GB 較順，唔一定要顯示卡",
+               "model_size": "qwen2.5 7B 約 4.7GB；細啲可用 qwen2.5:3b 約 1.9GB",
+               "setup": "安裝後開終端機執行：ollama pull qwen2.5（下載模型，只需一次）"},
+    "lmstudio": {"name": "LM Studio（本地，唔使 Key）", "tier": "local",
+               "base_url": "http://localhost:1234/v1", "model": "local-model",
+               "signup_url": "https://lmstudio.ai/download", "needs_key": False,
+               "cost": "完全免費，用自己電腦算力；圖形介面揀模型下載",
+               "privacy": "全本機處理，字幕唔出呢部電腦（私隱最好）",
+               "best_for": "唔想打指令、想圖形介面揀模型",
+               "hardware": "建議 8GB RAM 起（細模型）；16GB 較順，Apple Silicon 或顯示卡更快",
+               "model_size": "7B 量化模型約 4–5GB；3B 約 2GB",
+               "setup": "安裝後喺程式內搜尋下載模型，Developer 分頁開啟本機伺服器（Start Server）"},
+    "jan": {"name": "Jan（本地，唔使 Key）", "tier": "local",
+               "base_url": "http://localhost:1337/v1", "model": "local-model",
+               "signup_url": "https://jan.ai/download", "needs_key": False,
+               "cost": "完全免費開源，用自己電腦算力",
+               "privacy": "全本機處理，字幕唔出呢部電腦（私隱最好）",
+               "best_for": "開源圖形介面、私隱優先",
+               "hardware": "建議 8GB RAM 起（細模型）；16GB 較順",
+               "model_size": "7B 量化模型約 4–5GB；3B 約 2GB",
+               "setup": "安裝後下載模型，Settings → Local API Server → Start Server"},
+    "gpt4all": {"name": "GPT4All（本地，唔使 Key）", "tier": "local",
+               "base_url": "http://localhost:4891/v1", "model": "local-model",
+               "signup_url": "https://www.nomic.ai/gpt4all", "needs_key": False,
+               "cost": "完全免費開源，舊電腦 CPU 都行到細模型",
+               "privacy": "全本機處理，字幕唔出呢部電腦（私隱最好）",
+               "best_for": "舊電腦、CPU 運行",
+               "hardware": "建議 8GB RAM 起；CPU 運行較慢，細模型較實際",
+               "model_size": "3B 模型約 2GB；7B 約 4–5GB",
+               "setup": "安裝後下載模型，Settings 開啟 Local API Server（預設關閉，要手動開）"},
+    "llamacpp": {"name": "llama.cpp（本地，唔使 Key）", "tier": "local",
+               "base_url": "http://localhost:8080/v1", "model": "local-model",
+               "signup_url": "https://github.com/ggml-org/llama.cpp", "needs_key": False,
+               "cost": "完全免費開源，進階用戶自己起伺服器",
+               "privacy": "全本機處理，字幕唔出呢部電腦（私隱最好）",
+               "best_for": "進階用戶、想完全控制",
+               "hardware": "建議 8GB RAM 起（細模型）；有顯示卡可加速",
+               "model_size": "GGUF 7B Q4 約 4.1GB；3B 約 1.9GB",
+               "setup": "下載 llama.cpp 後執行：llama-server -m 模型.gguf --port 8080"},
+    "groq": {"name": "Groq（雲端免費額度）", "tier": "free",
+               "base_url": "https://api.groq.com/openai/v1",
+               "model": "openai/gpt-oss-120b",
+               "signup_url": "https://console.groq.com/keys", "needs_key": True,
+               "cost": "有免費計劃（唔綁卡，額度同模型以官網為準）；升級付費先要付款方式",
+               "privacy": "字幕文字會傳去 Groq 處理",
+               "best_for": "免費額度、速度快、唔想裝本地模型"},
+    "openrouter": {"name": "OpenRouter 免費模型（雲端）", "tier": "free",
+               "base_url": "https://openrouter.ai/api/v1", "model": "openrouter/free",
+               "signup_url": "https://openrouter.ai/keys", "needs_key": True,
+               "cost": "免費模型唔綁卡（每日額度以官網為準）；付費模型可選並明示收費",
+               "privacy": "字幕文字經 OpenRouter 傳去所選模型供應商",
+               "best_for": "一個 Key 試多個免費模型"},
+    "qwen": {"name": "通義千問 Qwen（阿里雲，付費可選）", "tier": "paid",
              "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
              "model": "qwen-turbo", "signup_url": "https://bailian.console.aliyun.com/",
-             "cost": "按用量收費，有免費額度活動（以官網為準）",
+             "needs_key": True,
+             "cost": "付費可選：按用量收費（間中有免費額度活動，以官網為準），申請前先睇收費",
              "privacy": "字幕文字會傳去阿里雲處理",
              "best_for": "簡繁中文強、大中華用戶"},
-    "openrouter": {"name": "OpenRouter", "base_url": "https://openrouter.ai/api/v1",
-                   "model": "openai/gpt-4o-mini",
-                   "signup_url": "https://openrouter.ai/keys",
-                   "cost": "一個 Key 用多個模型，有免費模型；價錢以官網為準",
-                   "privacy": "字幕文字經 OpenRouter 傳去所選模型供應商",
-                   "best_for": "想試唔同模型、唔想開多個帳號"},
-    "ollama": {"name": "Ollama（本機，唔使 Key）",
-               "base_url": "http://localhost:11434/v1", "model": "qwen2.5",
-               "signup_url": "https://ollama.com/download",
-               "cost": "免費，用自己電腦算力；要自己安裝同下載模型",
-               "privacy": "全本機處理，字幕唔出呢部電腦（私隱最好）",
-               "best_for": "私隱優先、唔想畀錢"},
-    "custom": {"name": "自訂（OpenAI 相容 API）", "base_url": "", "model": "",
-               "signup_url": "", "cost": "視乎你嘅供應商",
-               "privacy": "字幕文字會傳去你填嘅伺服器",
+    "deepseek": {"name": "DeepSeek（付費可選）", "tier": "paid",
+                 "base_url": "https://api.deepseek.com/v1",
+                 "model": "deepseek-chat", "signup_url": "https://platform.deepseek.com/api_keys",
+                 "needs_key": True,
+                 "cost": "付費可選：按用量收費，通常較平；價錢以官網為準",
+                 "privacy": "字幕文字會傳去 DeepSeek 處理",
+                 "best_for": "付費入面預算優先、中文唔錯"},
+    "openai": {"name": "OpenAI（付費可選）", "tier": "paid",
+               "base_url": "https://api.openai.com/v1",
+               "model": "gpt-4o-mini", "signup_url": "https://platform.openai.com/api-keys",
+               "needs_key": True,
+               "cost": "付費可選：按用量收費，細模型平；價錢以官網為準",
+               "privacy": "字幕文字會傳去 OpenAI 處理",
+               "best_for": "質素穩定、文件齊全"},
+    "custom": {"name": "自訂（OpenAI 相容 API）", "tier": "custom",
+               "base_url": "", "model": "",
+               "signup_url": "", "needs_key": False,
+               "cost": "視乎你嘅供應商（自架伺服器可以完全免費同本機）",
+               "privacy": "字幕文字會傳去你填嘅伺服器；填 localhost 就係全本機",
                "best_for": "已有公司/自架 API"},
 }
 AI_LANG_NAMES = {"zh-Hant": "繁體中文（香港用字）", "zh-Hans": "简体中文",
                  "en": "English"}
 
+def ai_provider_tier(provider: str) -> str:
+    return AI_PROVIDERS.get(provider, {}).get("tier", "custom")
+
+def ai_needs_key(provider: str) -> bool:
+    return bool(AI_PROVIDERS.get(provider, {}).get("needs_key", True))
+
 def recommend_ai_providers(use_case: str = "subtitle", budget: str = "low",
                            privacy: str = "normal") -> list[str]:
-    """按用途/預算/私隱推薦供應商次序（只推薦，帳號由用戶本人申請）。"""
+    """免費優先推薦：本地免費唔上傳 → 雲端免費額度 → 付費可選（明示收費）。
+    私隱敏感只推本地＋自訂本機；只推薦，帳號由用戶本人申請。"""
+    local = ["ollama", "lmstudio", "jan", "gpt4all", "llamacpp"]
+    free = ["groq", "openrouter"]
+    paid = ["deepseek", "qwen", "openai"]
     if privacy == "high":
-        return ["ollama", "custom", "openai"]
+        return local + ["custom"]
     if budget == "free":
-        return ["ollama", "openrouter", "qwen", "deepseek"]
+        return local + free
     if budget == "quality":
-        return ["openai", "qwen", "openrouter", "deepseek"]
-    return ["deepseek", "qwen", "openai", "openrouter", "ollama"]
+        return local + free + ["openai", "qwen", "deepseek"]
+    return local + free + paid
+
+def ai_provider_guide(budget: str = "low", privacy: str = "normal",
+                      lang: str = "zh-Hant") -> list[dict]:
+    """結構化引導清單（GUI/CLI 共用）：含層級、硬件、模型大小、收費明示。"""
+    tier_keys = {"local": "ai_tier_local", "free": "ai_tier_free",
+                 "paid": "ai_tier_paid", "custom": "ai_tier_custom"}
+    out = []
+    for k in recommend_ai_providers(budget=budget, privacy=privacy):
+        info = AI_PROVIDERS[k]
+        out.append({"provider": k, "name": info["name"], "tier": info["tier"],
+                    "tier_label": tr(tier_keys[info["tier"]], lang),
+                    "needs_key": ai_needs_key(k), "cost": info["cost"],
+                    "privacy": info["privacy"], "best_for": info["best_for"],
+                    "hardware": info.get("hardware", ""),
+                    "model_size": info.get("model_size", ""),
+                    "base_url": info["base_url"], "model": info["model"],
+                    "signup_url": info["signup_url"]})
+    return out
 
 def ai_signup_steps(provider: str, lang: str = "zh-Hant") -> list[str]:
-    """逐步申請清單（用戶本人申請，程式唔代辦、唔收密碼）。"""
+    """逐步引導清單（用戶本人申請/安裝，程式唔代辦、唔收密碼）。
+    本地：安裝→下載模型→開本機伺服器→測試；雲端：免費額度優先、付費明示。"""
     info = AI_PROVIDERS.get(provider)
     if not info:
         return [f"未知供應商：{provider}"]
-    if provider == "ollama":
-        return ["1. 去 ollama.com 下載安裝 Ollama（免費）。",
-                "2. 開終端機執行：ollama pull qwen2.5（下載模型，只需一次）。",
-                "3. 返嚟呢度揀 Ollama 槽位，唔使填 Key，撳「測試連線」。",
-                "4. 私隱最好：字幕全程喺你部電腦處理，唔出互聯網。"]
-    steps = [f"1. 開申請頁（{info['name']}）：{info['signup_url']}",
-             "2. 用你自己嘅電郵註冊/登入（唔好喺 DiscToVideo 入帳號密碼）。",
-             "3. 按供應商要求完成驗證；如要綁付款方式，先睇清楚收費同用量上限，"
-             "建議設定每月用量上限防超支。",
-             "4. 喺 API Keys 頁面建立新 Key，複製一次（通常只顯示一次）。",
-             "5. 返嚟 DiscToVideo 進階模式「字幕翻譯引導」，貼入 Key 槽位儲存，"
-             "撳「測試連線」確認。",
-             f"6. 費用：{info['cost']}；由你嘅供應商帳戶支付，DiscToVideo 唔經手。",
-             f"7. 私隱：{info['privacy']}；敏感內容請考慮 Ollama 本機模式。"]
-    return steps
+    if info["tier"] == "local":
+        return [f"1. 去官方頁下載安裝 {info['name']}（免費）：{info['signup_url']}",
+                f"2. {info['setup']}。",
+                f"3. 模型大小：{info['model_size']}（下載一次，之後離線都用得）。",
+                f"4. 硬件要求：{info['hardware']}。",
+                "5. 返嚟呢度揀呢個供應商槽位，唔使填 Key，撳「測試連線」。",
+                "6. 私隱最好：字幕全程喺你部電腦處理，完全唔上傳，唔使帳號、唔使畀錢。"]
+    if info["tier"] == "free":
+        return [f"1. 開申請頁（{info['name']}）：{info['signup_url']}",
+                "2. 用你自己嘅電郵註冊/登入（唔好喺 DiscToVideo 入帳號密碼）。",
+                "3. 先用免費額度，唔綁卡；如頁面要求綁卡先用得，停低改用本地免費 AI。",
+                "4. 喺 API Keys 頁面建立新 Key，複製一次（通常只顯示一次）。",
+                "5. 返嚟 DiscToVideo 進階模式「字幕翻譯引導」，貼入 Key 槽位儲存，"
+                "撳「測試連線」確認。",
+                f"6. 費用：{info['cost']}。額度用完程式會自動保留原文字幕，唔會彈付費升級。",
+                f"7. 私隱：{info['privacy']}；敏感內容請改用本地 AI（Ollama／LM Studio 等）。"]
+    return [f"1. 開申請頁（{info['name']}）：{info['signup_url']}",
+            "2. 用你自己嘅電郵註冊/登入（唔好喺 DiscToVideo 入帳號密碼）。",
+            "3. 呢個係付費可選：先睇清楚收費同用量上限，建議設定每月用量上限防超支；"
+            "唔想畀錢請改用本地免費 AI 或雲端免費額度。",
+            "4. 喺 API Keys 頁面建立新 Key，複製一次（通常只顯示一次）。",
+            "5. 返嚟 DiscToVideo 進階模式「字幕翻譯引導」，貼入 Key 槽位儲存，"
+            "撳「測試連線」確認。",
+            f"6. 費用：{info['cost']}；由你嘅供應商帳戶支付，DiscToVideo 唔經手。",
+            f"7. 私隱：{info['privacy']}；敏感內容請考慮本地 AI 本機模式。"]
 
 def guess_ai_provider(api_key: str) -> str:
     """由 Key 前綴估計供應商（只作填表方便，估唔到回傳空）。"""
@@ -2986,14 +3087,14 @@ def _write_ai_slots(data: dict, path: Path | None = None) -> Path:
 def save_ai_slot(slot: int, provider: str, api_key: str = "",
                  base_url: str = "", model: str = "",
                  path: Path | None = None) -> dict:
-    """儲存 Key 槽位（最多 3 個）。Key 只存本機權限保護檔案，唔上傳。"""
+    """儲存槽位（最多 5 個，含本地免 Key）。Key 只存本機權限保護檔案，唔上傳。"""
     if not 1 <= int(slot) <= AI_KEY_SLOTS:
         raise ValueError(f"槽位要 1–{AI_KEY_SLOTS}。")
     if provider not in AI_PROVIDERS:
         raise ValueError(f"未知供應商：{provider}")
     info = AI_PROVIDERS[provider]
-    if provider != "ollama" and not (api_key or "").strip():
-        raise ValueError("呢個供應商需要 API Key（Ollama 本機先唔使）。")
+    if ai_needs_key(provider) and not (api_key or "").strip():
+        raise ValueError("呢個供應商需要 API Key（本地 AI 先唔使 Key）。")
     data = load_ai_slots(path)
     entry = {"provider": provider, "api_key": (api_key or "").strip(),
              "base_url": (base_url or info["base_url"]).rstrip("/"),
@@ -3020,20 +3121,49 @@ def ai_slot_status(path: Path | None = None) -> dict:
         e = data.get(str(i)) or {}
         out[str(i)] = {"slot": i, "provider": e.get("provider", ""),
                        "model": e.get("model", ""), "base_url": e.get("base_url", ""),
-                       "has_key": bool(e.get("api_key")) or e.get("provider") == "ollama",
+                       "tier": ai_provider_tier(e["provider"]) if e.get("provider") else "",
+                       "local": ai_provider_tier(e.get("provider", "")) == "local",
+                       "needs_key": ai_needs_key(e["provider"]) if e.get("provider") else True,
+                       "has_key": bool(e.get("api_key")) or bool(e.get("provider"))
+                       and not ai_needs_key(e["provider"]),
                        "key_masked": mask_key(e.get("api_key", ""))}
     return out
 
-def _ai_entry(slot: int | None = None, path: Path | None = None) -> dict | None:
+def _ai_usable(e: dict | None) -> bool:
+    return bool(e and e.get("provider")
+                and (e.get("api_key") or not ai_needs_key(e["provider"])))
+
+def _ai_entries(slot: int | None = None, path: Path | None = None) -> list[dict]:
+    """可用槽位次序：指定槽位只用嗰個；未指定就本地優先、免費額度其次、
+    付費最後（同層按槽位號），失敗自動試下一個，最後降級原文。"""
     data = load_ai_slots(path)
     if slot:
         e = data.get(str(int(slot)))
-        return e if e and (e.get("api_key") or e.get("provider") == "ollama") else None
-    for i in range(1, AI_KEY_SLOTS + 1):
-        e = data.get(str(i))
-        if e and (e.get("api_key") or e.get("provider") == "ollama"):
-            return e
-    return None
+        return [e] if _ai_usable(e) else []
+    entries = [(i, data[str(i)]) for i in range(1, AI_KEY_SLOTS + 1)
+               if _ai_usable(data.get(str(i)))]
+    entries.sort(key=lambda x: (AI_TIER_ORDER.get(
+        ai_provider_tier(x[1]["provider"]), 9), x[0]))
+    return [e for _i, e in entries]
+
+def _ai_entry(slot: int | None = None, path: Path | None = None) -> dict | None:
+    entries = _ai_entries(slot, path)
+    return entries[0] if entries else None
+
+def _ai_failure_hint(entry: dict, error: Exception) -> str:
+    """失敗提示：額度/連線問題只降級原文，唔推付費升級。"""
+    text = str(error).lower()
+    name = AI_PROVIDERS.get(entry.get("provider", ""), {}).get("name", "AI")
+    if any(x in text for x in ("429", "quota", "rate limit", "insufficient",
+                                "balance", "credit")):
+        return (f"{name} 免費額度可能用完或被限速，已自動保留原文字幕，"
+                "唔會彈付費升級；可以等額度重置，或改用本地免費 AI"
+                "（Ollama／LM Studio 等）。")
+    if ai_provider_tier(entry.get("provider", "")) == "local":
+        return (f"連唔到本地 AI（{name}）：確認程式已開啟、本機伺服器已啟動、"
+                "模型已下載，再撳「測試連線」。已自動保留原文字幕。")
+    return (f"翻譯失敗（{error}），已自動保留原文字幕，唔會彈付費升級；"
+            "檢查 Key 同網絡，或改用本地免費 AI 再試。")
 
 def _openai_compatible_transport(entry: dict):
     """真連線 transport：OpenAI 相容 /chat/completions（用戶自帶 Key）。"""
@@ -3062,7 +3192,7 @@ def ai_test_connection(slot: int | None = None, transport=None,
         return {"ok": bool(str(reply).strip()),
                 "message": f"{AI_PROVIDERS.get(entry['provider'], {}).get('name', entry['provider'])} 連線成功。"}
     except Exception as e:
-        return {"ok": False, "message": f"連線失敗：{e}（檢查 Key、網絡同供應商餘額）"}
+        return {"ok": False, "message": "連線失敗：" + _ai_failure_hint(entry, e)}
 
 _SRT_TIME = re.compile(r"^\d{2}:\d{2}:\d{2}[,.]\d{3}\s*-->")
 
@@ -3093,49 +3223,66 @@ def render_srt(cues: list[dict]) -> str:
 
 def translate_srt_text(text: str, target_lang: str = "en", slot: int | None = None,
                        transport=None, path: Path | None = None,
-                       batch_size: int = 20) -> dict:
-    """翻譯 SRT：只譯文字行，時間軸原封不動。無 Key 誠實降級回原文。
-    transport(messages)->str 可注入 mock，測試唔真連外部 API。"""
+                       batch_size: int = 20, transport_factory=None) -> dict:
+    """翻譯 SRT：只譯文字行，時間軸原封不動。
+    未指定槽位時按本地→免費額度→付費次序逐個試；全部失敗（額度用完/
+    連線失敗）自動降級保留原文，唔彈付費升級。無 AI 誠實降級回原文。
+    transport/transport_factory 可注入 mock，測試唔真連外部 API。"""
     cues = parse_srt(text)
     if not cues:
         return {"ok": False, "degraded": False, "text": text, "cues": 0,
                 "message": "呢個檔案解析唔到字幕段落，請確認係 SRT 格式。"}
-    entry = _ai_entry(slot, path)
-    if transport is None and not entry:
-        return {"ok": False, "degraded": True, "text": render_srt(cues),
-                "cues": len(cues), "message": tr("ai_no_key")}
-    send = transport or _openai_compatible_transport(entry)
+    if transport is not None:
+        attempts = [(None, transport)]
+    else:
+        entries = _ai_entries(slot, path)
+        if not entries:
+            return {"ok": False, "degraded": True, "text": render_srt(cues),
+                    "cues": len(cues), "message": tr("ai_no_key")}
+        make = transport_factory or _openai_compatible_transport
+        attempts = [(e, make(e)) for e in entries]
     target = AI_LANG_NAMES.get(target_lang, target_lang)
-    out_cues = []
-    try:
-        for start in range(0, len(cues), batch_size):
-            batch = cues[start:start + batch_size]
-            numbered = "\n".join(f"{i+1}. {c['text'].replace(chr(10), ' ')}"
-                                 for i, c in enumerate(batch))
-            reply = send([
-                {"role": "system", "content":
-                 f"你係字幕翻譯員。將每行譯做{target}，保持編號同行數，"
-                 "只回傳編號加譯文，唔好加解釋。"},
-                {"role": "user", "content": numbered}])
-            got = {}
-            for line in str(reply).splitlines():
-                m = re.match(r"\s*(\d+)[.、)]\s*(.*)", line)
-                if m:
-                    got[int(m.group(1))] = m.group(2).strip()
-            if len(got) != len(batch):
-                return {"ok": False, "degraded": True, "text": render_srt(cues),
-                        "cues": len(cues),
-                        "message": "AI 回傳行數唔吻合，為免字幕錯位，已保留原文，"
-                                   "請再試或換模型。"}
-            for i, c in enumerate(batch, 1):
-                out_cues.append({**c, "text": got[i] or c["text"]})
-    except Exception as e:
-        return {"ok": False, "degraded": True, "text": render_srt(cues),
-                "cues": len(cues),
-                "message": f"翻譯失敗（{e}），已保留原文；檢查 Key、網絡同餘額再試。"}
-    return {"ok": True, "degraded": False, "text": render_srt(out_cues),
-            "cues": len(out_cues),
-            "message": f"已翻譯 {len(out_cues)} 段字幕做{target}。"}
+    failures = []
+    for entry, send in attempts:
+        out_cues, mismatch = [], False
+        try:
+            for start in range(0, len(cues), batch_size):
+                batch = cues[start:start + batch_size]
+                numbered = "\n".join(f"{i+1}. {c['text'].replace(chr(10), ' ')}"
+                                     for i, c in enumerate(batch))
+                reply = send([
+                    {"role": "system", "content":
+                     f"你係字幕翻譯員。將每行譯做{target}，保持編號同行數，"
+                     "只回傳編號加譯文，唔好加解釋。"},
+                    {"role": "user", "content": numbered}])
+                got = {}
+                for line in str(reply).splitlines():
+                    m = re.match(r"\s*(\d+)[.、)]\s*(.*)", line)
+                    if m:
+                        got[int(m.group(1))] = m.group(2).strip()
+                if len(got) != len(batch):
+                    mismatch = True
+                    break
+                for i, c in enumerate(batch, 1):
+                    out_cues.append({**c, "text": got[i] or c["text"]})
+        except Exception as e:
+            failures.append(_ai_failure_hint(entry, e) if entry
+                            else f"翻譯失敗（{e}），已保留原文。")
+            continue
+        if mismatch:
+            failures.append("AI 回傳行數唔吻合，為免字幕錯位，已保留原文，"
+                            "請再試或換模型。")
+            continue
+        name = (AI_PROVIDERS.get(entry["provider"], {}).get("name", "")
+                if entry else "")
+        return {"ok": True, "degraded": False, "text": render_srt(out_cues),
+                "cues": len(out_cues),
+                "provider": entry["provider"] if entry else "",
+                "message": f"已翻譯 {len(out_cues)} 段字幕做{target}"
+                           + (f"（{name}）。" if name else "。")}
+    return {"ok": False, "degraded": True, "text": render_srt(cues),
+            "cues": len(cues),
+            "message": failures[-1] if failures else tr("ai_no_key")}
 
 def translate_srt_file(in_path: Path, out_path: Path, target_lang: str = "en",
                        slot: int | None = None, transport=None,
@@ -4301,12 +4448,14 @@ def run_gui() -> int:
 
     def show_ai_translate():
         import webbrowser
-        win = tk.Toplevel(root); win.title(T("ai_translate")); win.geometry("780x720")
+        win = tk.Toplevel(root); win.title(T("ai_translate")); win.geometry("820x780")
         frm2 = ttk.Frame(win, padding=20); frm2.pack(fill="both", expand=True)
         ttk.Label(frm2, text=T("ai_hint"), wraplength=700).pack(anchor="w", pady=(0, 10))
         rec = recommend_ai_providers()
+        ttk.Label(frm2, text=T("ai_free_first"), wraplength=700,
+                  foreground="#0e7490").pack(anchor="w", pady=(0, 4))
         ttk.Label(frm2, text="推薦次序：" + " → ".join(
-            AI_PROVIDERS[k]["name"] for k in rec), wraplength=700,
+            AI_PROVIDERS[k]["name"].split("（")[0] for k in rec), wraplength=740,
             foreground="#0e7490").pack(anchor="w", pady=(0, 10))
         slot_var = tk.StringVar(value="1")
         prov_var = tk.StringVar(value=rec[0])
@@ -4319,8 +4468,9 @@ def run_gui() -> int:
                              for i, v in st.items())
         status2.set(slot_text())
         for label_key, var, values in (
-                ("ai_slot", slot_var, ["1", "2", "3"]),
-                ("ai_provider", prov_var, list(AI_PROVIDERS))):
+                ("ai_slot", slot_var, [str(i) for i in range(1, AI_KEY_SLOTS + 1)]),
+                ("ai_provider", prov_var, rec + [k for k in AI_PROVIDERS
+                                                 if k not in rec])):
             r = ttk.Frame(frm2); r.pack(fill="x", pady=3)
             ttk.Label(r, text=T(label_key), width=16).pack(side="left")
             ttk.Combobox(r, textvariable=var, state="readonly", width=24,
@@ -4333,11 +4483,15 @@ def run_gui() -> int:
                       width=22).pack(side="left")
             ttk.Entry(r, textvariable=var, show=show).pack(
                 side="left", fill="x", expand=True)
-        txt = tk.Text(frm2, wrap="word", font=("", 12), height=12)
+        txt = tk.Text(frm2, wrap="word", font=("", 12), height=9)
         txt.pack(fill="both", expand=True, pady=(10, 0))
         def render_steps(*_a):
             txt.delete("1.0", "end")
-            txt.insert("1.0", "\n".join(ai_signup_steps(prov_var.get(), lang)))
+            info = AI_PROVIDERS[prov_var.get()]
+            head = (f"【{info['name']}】{info['best_for']}\n"
+                    f"費用：{info['cost']}\n私隱：{info['privacy']}\n\n")
+            txt.insert("1.0", head + "\n".join(
+                ai_signup_steps(prov_var.get(), lang)))
         prov_var.trace_add("write", render_steps); render_steps()
         def save_key():
             try:
@@ -4967,7 +5121,7 @@ def main() -> int:
     ap.add_argument("--ai-budget", choices=["free", "low", "quality"], default="low")
     ap.add_argument("--ai-privacy", choices=["normal", "high"], default="normal")
     ap.add_argument("--ai-slots", action="store_true", help="列出 AI Key 槽位（遮罩）")
-    ap.add_argument("--ai-slot", type=int, default=1, help="AI Key 槽位 1-3")
+    ap.add_argument("--ai-slot", type=int, default=1, help="AI 槽位 1-5（含本地免 Key）")
     ap.add_argument("--ai-provider", default="", help="儲存 Key 用嘅供應商")
     ap.add_argument("--ai-save-key-env", action="store_true",
                     help="由環境變數 DISC2VIDEO_AI_KEY 儲存 Key（唔好用指令參數傳 Key）")
@@ -5061,9 +5215,12 @@ def main() -> int:
     if args.ai_guide:
         rec = recommend_ai_providers(budget=args.ai_budget, privacy=args.ai_privacy)
         print(tr("ai_hint", args.lang))
+        print(tr("ai_free_first", args.lang))
         for k in rec:
             info = AI_PROVIDERS[k]
-            print(f"\n【{info['name']}】{info['best_for']}｜{info['cost']}｜{info['privacy']}")
+            print(f"\n【{info['name']}】{info['best_for']}｜{info['cost']}｜{info['privacy']}"
+                  + (f"｜硬件：{info['hardware']}｜模型：{info['model_size']}"
+                     if info.get("hardware") else ""))
             print("\n".join(ai_signup_steps(k, args.lang)))
         return 0
     if args.ai_save_key_env:
