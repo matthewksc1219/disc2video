@@ -131,3 +131,11 @@ pyinstaller --onefile --windowed --name DiscToVideo disc_to_video.py
 自訂預設可儲存、匯出分享、匯入；失敗有自動診斷建議；
 剩餘時間平滑估計；批次改名；輸出驗證預設開。
 產品比較見 docs/產品比較.md，發布平台建議見 docs/發布平台建議.md。
+
+## v2.5 新增
+- **版面更寬鬆**：大邊距大間距、一次突出一個重點、功能分組收起、主區可捲動。
+- **預覽播放**：轉換前撳「👀 預覽呢條片」睇約 15 秒片段（系統播放器）。
+- **上載平台引導**：進階模式按用途推薦 YouTube 不公開/Google Drive/WhatsApp 等，
+  逐步清單＋文案範本複製＋規格檢查；唔收集密碼、唔自動上載。
+- **自動化流水線**：`python3 scripts/automate.py` 一條指令測試/掃描/打包/報告。
+- 三語文件：`docs/zh-CN/`、`docs/en/`；截圖：`docs/screenshots/`。

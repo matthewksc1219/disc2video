@@ -45,7 +45,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 APP_NAME = "DiscToVideo 影片光碟轉檔"
-VERSION = "2.4.0"
+VERSION = "2.5.0"
 
 VIDEO_EXTS = {".vob", ".mpg", ".mpeg", ".dat", ".m2ts", ".mts", ".ts",
               ".mp4", ".mkv", ".mov", ".avi", ".wmv", ".flv", ".webm",
@@ -232,6 +232,44 @@ STRINGS = {
  "announce_running": {"zh-Hant": "轉換緊，請等候。可以撳 Esc 取消。", "zh-Hans": "转换中，请等候。可以按 Esc 取消。", "en": "Converting, please wait. Press Esc to cancel."},
  "announce_done": {"zh-Hant": "轉換完成，檔案已經儲存好。", "zh-Hans": "转换完成，文件已经保存好。", "en": "Conversion complete. Your file is saved."},
  "announce_failed": {"zh-Hant": "轉換未成功，畫面有簡單建議跟住做。", "zh-Hans": "转换未成功，画面有简单建议照着做。", "en": "Conversion did not succeed. Simple suggestions are shown on screen."},
+ "preview": {"zh-Hant": "👀 預覽呢條片", "zh-Hans": "👀 预览这条片", "en": "👀 Preview this video"},
+ "preview_hint": {"zh-Hant": "抽取約 15 秒片段用系統播放器播放，唔會轉成條片。",
+                  "zh-Hans": "抽取约 15 秒片段用系统播放器播放，不会转整条片。",
+                  "en": "Extracts a ~15s clip and plays it in your system player; nothing is converted yet."},
+ "preview_frames": {"zh-Hant": "預覽畫面（幀序列）", "zh-Hans": "预览画面（帧序列）", "en": "Preview frames"},
+ "preview_none": {"zh-Hant": "請先揀光碟或者影片，先至預覽到。",
+                  "zh-Hans": "请先选光盘或影片，才可预览。",
+                  "en": "Choose a disc or video first, then preview."},
+ "preview_making": {"zh-Hant": "準備預覽片段中…", "zh-Hans": "准备预览片段中…", "en": "Preparing preview clip…"},
+ "preview_ready": {"zh-Hant": "預覽片段已用系統播放器開啟：{path}",
+                   "zh-Hans": "预览片段已用系统播放器打开：{path}",
+                   "en": "Preview clip opened in your system player: {path}"},
+ "preview_failed": {"zh-Hant": "預覽片段抽唔到，唔影響正式轉換，請直接撳一鍵轉換試下。",
+                    "zh-Hans": "预览片段抽不到，不影响正式转换，请直接按一键转换试试。",
+                    "en": "Could not extract a preview clip. Converting is unaffected; just press Convert."},
+ "more_options": {"zh-Hant": "更多選擇（片段剪輯等）", "zh-Hans": "更多选择（片段剪辑等）", "en": "More options (clip trimming etc.)"},
+ "tools_group": {"zh-Hant": "工具（合併／靜音／動圖／音軌）", "zh-Hans": "工具（合并／静音／动图／音轨）", "en": "Tools (merge / silence / animation / audio)"},
+ "queue_pause": {"zh-Hant": "暫停佇列", "zh-Hans": "暂停队列", "en": "Pause queue"},
+ "queue_resume": {"zh-Hant": "繼續佇列", "zh-Hans": "继续队列", "en": "Resume queue"},
+ "queue_paused": {"zh-Hant": "佇列已暫停，撳「繼續佇列」先會再轉。",
+                  "zh-Hans": "队列已暂停，按“继续队列”才会再转。",
+                  "en": "Queue paused. Press Resume queue to continue."},
+ "filename_preview": {"zh-Hant": "完成後檔名約係：{name}", "zh-Hans": "完成后文件名约是：{name}", "en": "Output filename will be about: {name}"},
+ "filename_conflict": {"zh-Hant": "（已有同名檔案，會自動加序號，唔會覆寫）",
+                       "zh-Hans": "（已有同名文件，会自动加序号，不会覆盖）",
+                       "en": " (a file with this name exists; a number will be added, nothing overwritten)"},
+ "drop_many": {"zh-Hant": "已加入 {count} 個來源去佇列。", "zh-Hans": "已加入 {count} 个来源到队列。", "en": "{count} source(s) added to the queue."},
+ "upload_guide": {"zh-Hant": "📤 上載平台引導", "zh-Hans": "📤 上传平台引导", "en": "📤 Upload guide"},
+ "share_family": {"zh-Hant": "💌 分享畀家人", "zh-Hans": "💌 分享给家人", "en": "💌 Share with family"},
+ "upload_hint": {"zh-Hant": "程式唔會收集你嘅帳號密碼，亦唔會自動上載；撳掣會開瀏覽器去平台上載頁，由你本人登入同確認。",
+                 "zh-Hans": "程式不会收集你的账号密码，也不会自动上传；按按钮会开浏览器去平台上传页，由你本人登录和确认。",
+                 "en": "This app never collects your password and never uploads for you. The button opens the platform upload page in your browser; you sign in and confirm yourself."},
+ "upload_copy": {"zh-Hant": "複製標題／說明／標籤", "zh-Hans": "复制标题／说明／标签", "en": "Copy title / description / tags"},
+ "upload_open": {"zh-Hant": "開平台上載頁（瀏覽器）", "zh-Hans": "开平台上传页（浏览器）", "en": "Open upload page (browser)"},
+ "upload_copied": {"zh-Hant": "已複製，貼去平台就得。", "zh-Hans": "已复制，贴到平台就行。", "en": "Copied. Paste it on the platform."},
+ "upload_privacy": {"zh-Hant": "私隱建議：家庭影片預設不公開／私人；有小朋友出鏡要揀兒童內容標示；只上載自己有權分享嘅內容。",
+                    "zh-Hans": "隐私建议：家庭影片默认不公开／私人；有小朋友出镜要选儿童内容标示；只上传自己有权分享的内容。",
+                    "en": "Privacy: family videos default to unlisted/private; mark content made for kids when children appear; only upload content you have the right to share."},
 }
 PRESET_NAMES = {
  "universal": {"zh-Hant": "一鍵通用 MP4（推薦）", "zh-Hans": "一键通用 MP4（推荐）", "en": "Universal MP4 (recommended)"},
@@ -662,6 +700,230 @@ def extract_thumbnail(job: Job, out_path: Path, at: float | None = None) -> Path
                         "-vf", "scale=320:-2", str(out_path)],
                        capture_output=True, timeout=120)
     return out_path if r.returncode == 0 and out_path.exists() and out_path.stat().st_size else None
+
+# ---------------------------------------------------------------- v2.5 版面/預覽/缺口功能
+LAYOUT = {
+    "window": "880x920", "minsize": (700, 600),
+    "outer_padding": 28,          # 視窗邊距：呼吸空間
+    "section_gap": 20,            # 分區之間留白
+    "row_gap": 8,
+    "card_padding": 14,           # 用途大卡內距
+    "card_gap": 6,
+    "button_padding": 18,
+    "step_font": 17,
+    "wrap": 760,
+}
+
+def layout_metrics(mode: str = "normal") -> dict:
+    """版面間距（可測）：普通模式更寬鬆，進階模式較密但仍有留白。"""
+    m = dict(LAYOUT)
+    if normalize_mode(mode) == "advanced":
+        m.update({"outer_padding": 22, "section_gap": 14, "row_gap": 6,
+                  "card_padding": 10, "button_padding": 14})
+    return m
+
+def preview_start(job: Job, seconds: float = 15.0) -> float:
+    """預覽起點：由 10% 處開始，避開片頭黑畫面/選單，唔過尾。"""
+    dur = job.effective_duration or job.duration or 0.0
+    if dur <= seconds:
+        return float(job.start or 0.0)
+    return float(job.start or 0.0) + min(max(dur * 0.1, 0.0), dur - seconds)
+
+def make_preview_clip(job: Job, out_path: Path, seconds: float = 15.0) -> Path | None:
+    """抽取短預覽片段（低解像快速編碼，含第一條音軌）。
+    誠實標示：呢個係預覽片段，唔係正式轉換輸出。失敗回傳 None。"""
+    if not FFMPEG or not job.inputs:
+        return None
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    start = preview_start(job, seconds)
+    cmd = [FFMPEG, "-hide_banner", "-y", "-ss", f"{start:.3f}"]
+    for inp in job.inputs:
+        cmd += ["-i", str(inp)]
+    cmd += ["-t", f"{seconds:.3f}", "-map", "0:v:0"]
+    if job.audio_tracks():
+        cmd += ["-map", "0:a:0"]
+    cmd += ["-vf", "scale='min(640,iw)':-2", "-c:v", "libx264",
+            "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p"]
+    if job.audio_tracks():
+        cmd += ["-c:a", "aac", "-ac", "2"]
+    cmd += ["-movflags", "+faststart", str(out_path)]
+    r = subprocess.run(cmd, capture_output=True, timeout=300)
+    return out_path if r.returncode == 0 and out_path.exists() and out_path.stat().st_size else None
+
+def preview_frames(job: Job, out_dir: Path, count: int = 6) -> list[Path]:
+    """幀序列預覽：均勻抽 count 幀 jpg（無播放器時嘅後備預覽）。"""
+    frames = []
+    dur = job.effective_duration or job.duration or 0.0
+    for i in range(max(count, 1)):
+        at = (job.start or 0.0) + (dur * (i + 0.5) / max(count, 1) if dur else 0)
+        f = extract_thumbnail(job, out_dir / f"preview_{i+1:02d}.jpg", at=at)
+        if f:
+            frames.append(f)
+    return frames
+
+def open_with_system_player(path: Path) -> bool:
+    """用系統預設播放器開啟檔案；成功啟動回傳 True，唔保證播放器支援。"""
+    try:
+        if platform.system() == "Darwin":
+            subprocess.Popen(["open", str(path)])
+        elif platform.system() == "Windows":
+            os.startfile(str(path))  # type: ignore[attr-defined]
+        else:
+            subprocess.Popen(["xdg-open", str(path)])
+        return True
+    except Exception:
+        return False
+
+def queue_pause_state(items, paused: bool) -> dict:
+    """佇列暫停/繼續狀態摘要（可測）；暫停唔會改任何項目狀態。"""
+    return {"paused": bool(paused), "total": len(items),
+            "pending": sum(1 for i in items if i.status != "done"),
+            "done": sum(1 for i in items if i.status == "done")}
+
+def filename_preview(job: Job, preset: str, out_dir: Path,
+                     template: str = "{title}_{date}_{preset}") -> tuple[str, bool]:
+    """輸出檔名即時預覽：回傳 (檔名, 是否已有同名檔案)。"""
+    ext = PRESETS.get(preset, ("", ".mp4", ""))[1]
+    name = render_filename(template, job, preset) + ext
+    return name, (out_dir / name).exists()
+
+def add_sources_to_queue(queue: list, sources: list[str], preset: str,
+                         output: str, subtitle_mode: str = "auto",
+                         smooth: bool = True, hw: str = "auto") -> int:
+    """多檔拖放/多選一次過加入佇列，回傳加入數量。"""
+    added = 0
+    for src in sources:
+        if src and str(src).strip():
+            queue.append(QueueItem(source=str(src).strip(), preset=preset,
+                                   output=output, subtitle_mode=subtitle_mode,
+                                   smooth=smooth, hw=hw))
+            added += 1
+    return added
+
+def check_i18n() -> dict:
+    """三語完整性檢查：回傳缺漏清單（空=齊全）。"""
+    missing = []
+    for group_name, group in (("STRINGS", STRINGS), ("PRESET_NAMES", PRESET_NAMES)):
+        for key, entry in group.items():
+            for lang in LANGS:
+                if not entry.get(lang):
+                    missing.append(f"{group_name}.{key}.{lang}")
+    return {"strings": len(STRINGS), "presets": len(PRESET_NAMES),
+            "langs": list(LANGS), "missing": missing, "ok": not missing}
+
+# ---------------------------------------------------------------- 上載平台引導
+# 原則：只引導、唔收集帳號密碼、唔自動上載；用戶本人登入同確認先上載。
+UPLOAD_PLATFORMS = {
+    "youtube_unlisted": {"name": "YouTube（不公開連結）", "privacy": "unlisted",
+        "url": "https://studio.youtube.com/", "max_gb": 256,
+        "formats": {".mp4", ".mov", ".mkv", ".webm"},
+        "best_for": "家人朋友用連結睇，唔公開搜尋到"},
+    "youtube_public": {"name": "YouTube（公開）", "privacy": "public",
+        "url": "https://studio.youtube.com/", "max_gb": 256,
+        "formats": {".mp4", ".mov", ".mkv", ".webm"},
+        "best_for": "公開分享/頻道經營"},
+    "google_drive": {"name": "Google Drive（私人收藏）", "privacy": "private",
+        "url": "https://drive.google.com/drive/my-drive", "max_gb": 750,
+        "formats": {".mp4", ".mov", ".mkv", ".webm", ".mp3"},
+        "best_for": "私人收藏、指定家人先睇到"},
+    "icloud": {"name": "iCloud Drive（私人收藏）", "privacy": "private",
+        "url": "https://www.icloud.com/iclouddrive", "max_gb": 50,
+        "formats": {".mp4", ".mov", ".mkv", ".mp3"},
+        "best_for": "Apple 裝置私人收藏"},
+    "whatsapp": {"name": "WhatsApp 分享", "privacy": "private",
+        "url": "https://web.whatsapp.com/", "max_gb": 0.002,
+        "formats": {".mp4", ".mov"},
+        "best_for": "短片段即時傳畀家人（檔案要細）"},
+    "telegram": {"name": "Telegram 分享", "privacy": "private",
+        "url": "https://web.telegram.org/", "max_gb": 2,
+        "formats": {".mp4", ".mov", ".mkv", ".mp3"},
+        "best_for": "大啲嘅檔案傳畀指定聯絡人/群組"},
+    "vimeo": {"name": "Vimeo（密碼/不公開）", "privacy": "unlisted",
+        "url": "https://vimeo.com/upload", "max_gb": 5,
+        "formats": {".mp4", ".mov", ".mkv"},
+        "best_for": "機構/作品集，畫質優先"},
+    "internal": {"name": "機構內部（NAS/內聯網）", "privacy": "private",
+        "url": "", "max_gb": 0, "formats": {".mp4", ".mov", ".mkv", ".webm", ".mp3"},
+        "best_for": "教會/學校/公司內部保存，唔出互聯網"},
+}
+
+def recommend_platforms(use_case: str = "family", size_mb: float = 0,
+                        has_children: bool = False) -> list[str]:
+    """按用途推薦平台（私隱優先）：家庭預設不公開/私人，唔推公開。"""
+    if use_case == "public":
+        order = ["youtube_public", "vimeo", "telegram"]
+    elif use_case == "archive":
+        order = ["google_drive", "icloud", "internal", "youtube_unlisted"]
+    elif use_case == "institution":
+        order = ["internal", "vimeo", "youtube_unlisted", "google_drive"]
+    elif use_case == "share_short":
+        order = ["whatsapp", "telegram", "youtube_unlisted"]
+    else:  # family 預設
+        order = ["youtube_unlisted", "google_drive", "telegram", "whatsapp"]
+    if has_children:
+        order = [k for k in order if UPLOAD_PLATFORMS[k]["privacy"] != "public"] \
+            or ["youtube_unlisted", "google_drive"]
+    if size_mb:
+        order = sorted(order, key=lambda k: (
+            0 < UPLOAD_PLATFORMS[k]["max_gb"] * 1024 < size_mb))
+    return order
+
+def upload_metadata_template(label: str, lang: str = "zh-Hant",
+                             date: str = "") -> dict:
+    """標題/說明/標籤範本（可複製貼去平台，用戶自行修改）。"""
+    title = sanitize(label or "家庭影片")
+    if lang == "en":
+        return {"title": title,
+                "description": f"{title}\nConverted from our family disc with DiscToVideo. "
+                               "Private family sharing.",
+                "tags": ["family", "home video", "disc archive"]}
+    if lang == "zh-Hans":
+        return {"title": title,
+                "description": f"{title}\n由家庭光盘转档保存，私人分享。",
+                "tags": ["家庭影片", "光盘保存", "回忆"]}
+    return {"title": title,
+            "description": f"{title}\n由屋企光碟轉檔保存，私人分享畀家人。",
+            "tags": ["家庭影片", "光碟保存", "回憶"]}
+
+def check_upload_spec(platform_key: str, filename: str,
+                      size_mb: float = 0) -> list[str]:
+    """檔案規格檢查：格式/大小警告清單（空=適合）。"""
+    plat = UPLOAD_PLATFORMS.get(platform_key)
+    if not plat:
+        return [f"未知平台：{platform_key}"]
+    warns = []
+    ext = Path(filename).suffix.lower()
+    if ext and ext not in plat["formats"]:
+        warns.append(f"{plat['name']} 可能唔支援 {ext}，建議轉 MP4 再上載。")
+    if size_mb and plat["max_gb"] and size_mb > plat["max_gb"] * 1024:
+        warns.append(f"檔案約 {size_mb:.0f} MB，超過 {plat['name']} 上限約 "
+                     f"{plat['max_gb']:g} GB，請揀細檔案預設或分段。")
+    if platform_key == "whatsapp" and size_mb > 100:
+        warns.append("WhatsApp 傳大檔會壓縮畫質，建議用「WhatsApp 分享」預設或改用 Telegram/YouTube 不公開。")
+    return warns
+
+def upload_guide(platform_key: str, label: str, filename: str = "",
+                 size_mb: float = 0, has_children: bool = False,
+                 lang: str = "zh-Hant") -> dict:
+    """逐步引導清單 + 文案範本 + 規格警告 + 私隱預設。"""
+    plat = UPLOAD_PLATFORMS[platform_key]
+    meta = upload_metadata_template(label, lang)
+    steps = [
+        "1. 撳「開平台上載頁」，喺瀏覽器用你自己帳號登入（唔好喺程式入密碼）。",
+        f"2. 揀要上載嘅檔案{('：' + filename) if filename else ''}，等佢上載完成。",
+        "3. 貼上下面標題、說明同標籤（可自己改）。",
+        f"4. 私隱揀「{plat['privacy']}」"
+        + ("（家庭影片唔好公開）。" if plat["privacy"] != "public" else "（公開前諗清楚）。"),
+    ]
+    if has_children:
+        steps.append("5. 有小朋友出鏡：按平台要求標示兒童內容，唔好公開小朋友全名/學校。")
+    steps.append(f"{len(steps)+1}. 版權提醒：只上載自己拍攝/製作/獲授權分享嘅內容；"
+                 "字幕檔（.srt）可一併上載做字幕軌。")
+    steps.append(f"{len(steps)+1}. 上載完成後自己檢查播放同私隱設定，先至分享連結。")
+    return {"platform": platform_key, "name": plat["name"], "url": plat["url"],
+            "privacy_default": plat["privacy"], "steps": steps,
+            "metadata": meta,
+            "warnings": check_upload_spec(platform_key, filename, size_mb)}
 
 # ---------------------------------------------------------------- 字幕 OCR
 def ocr_available() -> bool:
@@ -2199,6 +2461,38 @@ def run_cli(args) -> int:
         if getattr(args, "clip_start", "") or getattr(args, "clip_end", ""):
             apply_clip(j, args.clip_start, args.clip_end)
     out_dir_tools = Path(args.output).expanduser() if args.output else Path.home() / "Videos" / "DiscToVideo"
+    if getattr(args, "upload_guide", ""):
+        job = max(jobs, key=lambda j: j.duration)
+        guide = upload_guide(args.upload_guide, job.label,
+                             filename=f"{sanitize(job.label)}.mp4",
+                             size_mb=estimate_output_size(job, args.preset) / 1048576,
+                             lang=args.lang)
+        print(f"平台：{guide['name']}  私隱預設：{guide['privacy_default']}")
+        print("\n".join(guide["steps"]))
+        meta = guide["metadata"]
+        print(f"\n標題：{meta['title']}\n說明：{meta['description']}"
+              f"\n標籤：{', '.join(meta['tags'])}")
+        for w in guide["warnings"]:
+            print(f"⚠️ {w}")
+        print(tr("upload_hint", args.lang))
+        return 0
+    if getattr(args, "preview_clip", 0) or getattr(args, "preview_frames", 0):
+        job = max(jobs, key=lambda j: j.duration)
+        if args.preview_clip:
+            clip = make_preview_clip(
+                job, out_dir_tools / f"{sanitize(job.label)}_預覽.mp4",
+                seconds=args.preview_clip)
+            print(f"  ✓ 預覽片段：{clip}" if clip else "  ✗ 預覽片段抽唔到")
+            if not clip:
+                return 1
+        if args.preview_frames:
+            made = preview_frames(job, out_dir_tools / "預覽畫面",
+                                  count=args.preview_frames)
+            for f in made:
+                print(f"  ✓ 預覽畫面：{f}")
+            if not made:
+                return 1
+        return 0
     if getattr(args, "silence_report", False):
         for j in jobs:
             found = detect_silences(j, min_seconds=args.silence_min)
@@ -2331,10 +2625,10 @@ def theme_colors(high_contrast: bool) -> dict:
     """高對比配色（黑底白字黃重點）/ 一般配色。"""
     if high_contrast:
         return {"bg": "#000000", "fg": "#ffffff", "muted": "#e8e8e8",
-                "accent": "#ffd400", "button_bg": "#000000",
+                "accent": "#ffd400", "on_accent": "#000000", "button_bg": "#000000",
                 "button_fg": "#ffffff", "focus": "#ffd400"}
     return {"bg": "#f7f7f7", "fg": "#1a1a1a", "muted": "#555555",
-            "accent": "#0e7490", "button_bg": "#ffffff",
+            "accent": "#cffafe", "on_accent": "#1a1a1a", "button_bg": "#ffffff",
             "button_fg": "#1a1a1a", "focus": "#0e7490"}
 
 def animation_enabled(cfg: dict) -> bool:
@@ -2490,18 +2784,18 @@ def run_gui() -> int:
 
     root = tk.Tk()
     root.title(APP_NAME)
-    root.geometry("780x780")
-    root.minsize(640, 560)
+    root.geometry(LAYOUT["window"])
+    root.minsize(*LAYOUT["minsize"])
     style = ttk.Style()
-    style.configure("Big.TButton", font=("", 18, "bold"), padding=14)
+    style.configure("Big.TButton", font=("", 18, "bold"), padding=LAYOUT["button_padding"])
     style.configure("Huge.TButton", font=("", 16, "bold"), padding=16)
-    style.configure("Card.TRadiobutton", font=("", 15, "bold"), padding=10)
+    style.configure("Card.TRadiobutton", font=("", 15, "bold"), padding=LAYOUT["card_padding"])
     style.configure("Mode.TButton", font=("", 12, "bold"), padding=8)
     style.configure("TLabel", font=("", 11))
     style.configure("TRadiobutton", font=("", 11))
 
     state = {"jobs": [], "cancel": threading.Event(), "busy": False,
-             "track_vars": {}, "queue": load_queue(), "i18n": []}
+             "track_vars": {}, "queue": load_queue(), "i18n": [], "queue_paused": False}
     cfg = load_config()
     lang = cfg.get("lang") if cfg.get("lang") in LANGS else "zh-Hant"
     lang_var = tk.StringVar(value=LANGS[lang])
@@ -2525,8 +2819,21 @@ def run_gui() -> int:
     motion_var = tk.BooleanVar(value=cfg.get("reduce_motion", False))
     estimator = ProgressEstimator()
 
-    frm = ttk.Frame(root, padding=16)
-    frm.pack(fill="both", expand=True)
+    # 主區可捲動：大字/特大字都唔會遮住底部按鈕（截圖檢查發現）
+    _canvas = tk.Canvas(root, highlightthickness=0)
+    _scroll = ttk.Scrollbar(root, orient="vertical", command=_canvas.yview)
+    _canvas.configure(yscrollcommand=_scroll.set)
+    _scroll.pack(side="right", fill="y")
+    _canvas.pack(side="left", fill="both", expand=True)
+    frm = ttk.Frame(_canvas, padding=LAYOUT["outer_padding"])
+    _win = _canvas.create_window((0, 0), window=frm, anchor="nw")
+    frm.bind("<Configure>", lambda e: _canvas.configure(
+        scrollregion=_canvas.bbox("all")))
+    _canvas.bind("<Configure>", lambda e: _canvas.itemconfigure(_win, width=e.width))
+    root.bind_all("<MouseWheel>", lambda e: _canvas.yview_scroll(
+        -1 if e.delta > 0 else 1, "units"))
+    root.bind_all("<Button-4>", lambda e: _canvas.yview_scroll(-1, "units"))
+    root.bind_all("<Button-5>", lambda e: _canvas.yview_scroll(1, "units"))
     top = ttk.Frame(frm); top.pack(fill="x")
     reg(ttk.Label(top, text=T("title"), font=("", 20, "bold")), "title").pack(side="left", anchor="w")
     lang_box = ttk.Combobox(top, textvariable=lang_var, state="readonly",
@@ -2539,8 +2846,8 @@ def run_gui() -> int:
         b.pack(side="right", padx=3)
         mode_btns[mkey] = b
     reg(ttk.Label(top, text=T("language")), "language").pack(side="right", padx=4)
-    reg(ttk.Label(frm, text=T("subtitle"), foreground="#555"), "subtitle").pack(anchor="w", pady=(0, 4))
-    reg(ttk.Label(frm, text=T("mode_hint"), foreground="#0e7490"), "mode_hint").pack(anchor="w", pady=(0, 8))
+    reg(ttk.Label(frm, text=T("subtitle"), wraplength=LAYOUT["wrap"]), "subtitle").pack(anchor="w", pady=(0, 4))
+    reg(ttk.Label(frm, text=T("mode_hint"), foreground="#0e7490", wraplength=LAYOUT["wrap"]), "mode_hint").pack(anchor="w", pady=(0, 8))
     a11y_row = ttk.Frame(frm); a11y_row.pack(fill="x", pady=(0, 6))
     reg(ttk.Label(a11y_row, text=T("a11y")), "a11y").pack(side="left")
     reg(ttk.Label(a11y_row, text=T("font_size")), "font_size").pack(side="left", padx=(8, 2))
@@ -2551,7 +2858,7 @@ def run_gui() -> int:
                         command=lambda: apply_a11y()), "high_contrast").pack(side="left", padx=8)
     reg(ttk.Checkbutton(a11y_row, text=T("reduce_motion"), variable=motion_var,
                         command=lambda: apply_a11y()), "reduce_motion").pack(side="left")
-    reg(ttk.Label(frm, text=T("shortcuts"), foreground="#555"), "shortcuts").pack(anchor="w", pady=(0, 6))
+    reg(ttk.Label(frm, text=T("shortcuts"), wraplength=LAYOUT["wrap"]), "shortcuts").pack(anchor="w", pady=(0, 6))
     normal_frame = ttk.Frame(frm)
     adv_frame = ttk.Frame(frm)
 
@@ -2643,7 +2950,9 @@ def run_gui() -> int:
     reg(ttk.Label(crow, text=T("clip_end")), "clip_end").pack(side="left", padx=(8, 2))
     ttk.Entry(crow, textvariable=clip_end_var, width=10).pack(side="left")
     ttk.Label(crow, text="（進階可填 f250 精確到幀）", foreground="#555").pack(side="left", padx=6)
-    trow = ttk.Frame(adv_frame); trow.pack(fill="x", pady=2)
+    tools_box = reg(ttk.LabelFrame(adv_frame, text=T("tools_group")), "tools_group")
+    tools_box.pack(fill="x", pady=(14, 4))
+    trow = ttk.Frame(tools_box); trow.pack(fill="x", padx=10, pady=8)
     reg(ttk.Button(trow, text=T("merge"), command=lambda: merge_selected()),
         "merge").pack(side="left")
     reg(ttk.Button(trow, text=T("silence"), command=lambda: silence_report()),
@@ -2656,11 +2965,19 @@ def run_gui() -> int:
         "audio_tracks").pack(side="left")
     reg(ttk.Button(trow, text=T("waveform"), command=lambda: waveform_export()),
         "waveform").pack(side="left", padx=6)
+    reg(ttk.Button(trow, text=T("preview"), command=lambda: preview_current()),
+        "preview").pack(side="left", padx=6)
+    pause_btn = reg(ttk.Button(trow, text=T("queue_pause"),
+                               command=lambda: toggle_queue_pause()), "queue_pause")
+    pause_btn.pack(side="left", padx=6)
+    reg(ttk.Button(trow, text=T("upload_guide"),
+                   command=lambda: show_upload_guide()), "upload_guide").pack(
+        side="left", padx=6)
 
 
     # ---------------- 普通模式：大字大掣三步搞掂 ----------------
     reg(ttk.Label(normal_frame, text=T("simple_step1"), font=("", 16, "bold")),
-        "simple_step1").pack(anchor="w", pady=(8, 6))
+        "simple_step1").pack(anchor="w", pady=(6, 10))
     nrow = ttk.Frame(normal_frame); nrow.pack(fill="x")
     reg(ttk.Button(nrow, text=T("simple_disc"), style="Huge.TButton",
                    command=lambda: pick(filedialog.askdirectory)),
@@ -2672,23 +2989,32 @@ def run_gui() -> int:
         "simple_drop").pack(anchor="w", pady=(4, 2))
     ttk.Entry(normal_frame, textvariable=source_var, font=("", 13)).pack(fill="x", pady=2)
     reg(ttk.Label(normal_frame, text=T("simple_step2"), font=("", 16, "bold")),
-        "simple_step2").pack(anchor="w", pady=(14, 6))
+        "simple_step2").pack(anchor="w", pady=(LAYOUT["section_gap"], 10))
     card_btns = {}
     for preset_key, label_key in SIMPLE_CARDS:
         b = reg(ttk.Radiobutton(normal_frame, text=T(label_key),
                                 style="Card.TRadiobutton",
                                 variable=preset_var, value=preset_key), label_key)
-        b.pack(anchor="w", fill="x", pady=2)
+        b.pack(anchor="w", fill="x", pady=LAYOUT["card_gap"])
         card_btns[preset_key] = b
     reg(ttk.Label(normal_frame, text=T("simple_auto"), foreground="#0e7490"),
         "simple_auto").pack(anchor="w", pady=(6, 2))
     summary_card = ttk.LabelFrame(normal_frame, text=T("preflight_title"))
-    summary_card.pack(fill="x", pady=(8, 2))
+    summary_card.pack(fill="x", pady=(14, 4))
     summary_var = tk.StringVar(value="")
     ttk.Label(summary_card, textvariable=summary_var, wraplength=680,
               font=("", 13)).pack(anchor="w", padx=8, pady=6)
     reg(summary_card, "preflight_title")
-    srow = ttk.Frame(normal_frame); srow.pack(fill="x", pady=(8, 2))
+    filename_var = tk.StringVar(value="")
+    ttk.Label(normal_frame, textvariable=filename_var, wraplength=LAYOUT["wrap"],
+              foreground="#334155", font=("", 12)).pack(anchor="w", pady=(6, 2))
+    prow = ttk.Frame(normal_frame); prow.pack(fill="x", pady=(8, 2))
+    reg(ttk.Button(prow, text=T("preview"), style="Huge.TButton",
+                   command=lambda: preview_current()), "preview").pack(
+        side="left", fill="x", expand=True)
+    reg(ttk.Label(normal_frame, text=T("preview_hint"), foreground="#555"),
+        "preview_hint").pack(anchor="w", pady=(4, 2))
+    srow = ttk.Frame(normal_frame); srow.pack(fill="x", pady=(10, 2))
     reg(ttk.Label(srow, text=T("simple_save"), font=("", 13)), "simple_save").pack(side="left")
     ttk.Entry(srow, textvariable=output_var, font=("", 13)).pack(
         side="left", fill="x", expand=True, padx=4)
@@ -2696,15 +3022,24 @@ def run_gui() -> int:
                    command=lambda: output_var.set(
                        filedialog.askdirectory() or output_var.get())),
         "pick_place").pack(side="left")
-    reg(ttk.Label(normal_frame, text=T("clip"), font=("", 13)),
-        "clip").pack(anchor="w", pady=(10, 2))
-    ncrow = ttk.Frame(normal_frame); ncrow.pack(fill="x")
+    more_var = tk.BooleanVar(value=False)
+    def toggle_more():
+        if more_var.get():
+            more_frame.pack(fill="x", pady=(6, 2))
+        else:
+            more_frame.pack_forget()
+    reg(ttk.Checkbutton(normal_frame, text=T("more_options"), variable=more_var,
+                        command=toggle_more), "more_options").pack(anchor="w", pady=(12, 2))
+    more_frame = ttk.Frame(normal_frame)
+    reg(ttk.Label(more_frame, text=T("clip"), font=("", 13)),
+        "clip").pack(anchor="w", pady=(4, 2))
+    ncrow = ttk.Frame(more_frame); ncrow.pack(fill="x")
     reg(ttk.Label(ncrow, text=T("clip_start"), font=("", 13)), "clip_start").pack(side="left")
     ttk.Entry(ncrow, textvariable=clip_start_var, width=10, font=("", 13)).pack(side="left", padx=4)
     reg(ttk.Label(ncrow, text=T("clip_end"), font=("", 13)), "clip_end").pack(side="left", padx=(10, 0))
     ttk.Entry(ncrow, textvariable=clip_end_var, width=10, font=("", 13)).pack(side="left", padx=4)
     reg(ttk.Label(normal_frame, text=T("simple_step3"), font=("", 16, "bold")),
-        "simple_step3").pack(anchor="w", pady=(14, 6))
+        "simple_step3").pack(anchor="w", pady=(LAYOUT["section_gap"], 10))
     bar_normal = ttk.Progressbar(normal_frame, maximum=1.0)
     bar_normal.pack(fill="x", pady=(0, 4))
     ttk.Label(normal_frame, textvariable=status_var, wraplength=700,
@@ -2712,11 +3047,43 @@ def run_gui() -> int:
     start_btn_normal = reg(ttk.Button(normal_frame, text=T("start"),
                                       style="Big.TButton",
                                       command=lambda: start()), "start")
-    start_btn_normal.pack(fill="x", pady=10)
+    start_btn_normal.pack(fill="x", pady=(14, 10))
     reg(ttk.Button(normal_frame, text=T("open_out"),
                    command=lambda: open_folder()), "open_out").pack(fill="x")
     reg(ttk.Button(normal_frame, text=T("history"),
                    command=lambda: show_history()), "history").pack(fill="x", pady=(6, 0))
+    reg(ttk.Button(normal_frame, text=T("share_family"), style="Huge.TButton",
+                   command=lambda: show_upload_guide(simple=True)),
+        "share_family").pack(fill="x", pady=(10, 0))
+
+    def toggle_queue_pause():
+        state["queue_paused"] = not state["queue_paused"]
+        pause_btn.configure(text=T("queue_resume" if state["queue_paused"]
+                                   else "queue_pause"))
+        if state["queue_paused"]:
+            status_var.set(T("queue_paused"))
+        refresh_queue_label()
+
+    def preview_current():
+        jobs = state["jobs"]
+        if not jobs:
+            status_var.set(T("preview_none"))
+            return
+        job = max(jobs, key=lambda j: j.duration)
+        status_var.set(T("preview_making"))
+        def work():
+            out = Path(tempfile.gettempdir()) / "DiscToVideo預覽" / \
+                f"{sanitize(job.label)}_預覽.mp4"
+            clip = make_preview_clip(job, out)
+            def done():
+                if clip and open_with_system_player(clip):
+                    status_var.set(T("preview_ready").format(path=clip))
+                elif clip:
+                    status_var.set(T("preview_ready").format(path=clip))
+                else:
+                    status_var.set(T("preview_failed"))
+            root.after(0, done)
+        threading.Thread(target=work, daemon=True).start()
 
     def set_progress(frac):
         bar.configure(value=frac)
@@ -2728,9 +3095,9 @@ def run_gui() -> int:
     def apply_a11y():
         sizes = font_sizes(font_var.get(), mode_var.get())
         colors = theme_colors(contrast_var.get())
-        style.configure("Big.TButton", font=("", sizes["button"], "bold"), padding=14)
+        style.configure("Big.TButton", font=("", sizes["button"], "bold"), padding=LAYOUT["button_padding"])
         style.configure("Huge.TButton", font=("", sizes["button"], "bold"), padding=16)
-        style.configure("Card.TRadiobutton", font=("", sizes["card"], "bold"), padding=10)
+        style.configure("Card.TRadiobutton", font=("", sizes["card"], "bold"), padding=LAYOUT["card_padding"])
         style.configure("TLabel", font=("", sizes["body"]),
                         foreground=colors["fg"], background=colors["bg"])
         style.configure("TRadiobutton", font=("", sizes["body"]),
@@ -2738,6 +3105,13 @@ def run_gui() -> int:
         style.configure("TCheckbutton", font=("", sizes["body"]),
                         foreground=colors["fg"], background=colors["bg"])
         style.configure("TFrame", background=colors["bg"])
+        style.map("Card.TRadiobutton",
+                  background=[("selected", colors["accent"]), ("active", colors["bg"])],
+                  foreground=[("selected", colors["on_accent"]), ("active", colors["fg"])])
+        style.configure("Card.TRadiobutton", background=colors["bg"],
+                        foreground=colors["fg"])
+        style.configure("TButton", background=colors["bg"], foreground=colors["fg"])
+        _canvas.configure(background=colors["bg"])
         root.configure(background=colors["bg"])
         cfg2 = load_config()
         cfg2.update({"font_scale": font_var.get(),
@@ -2765,7 +3139,13 @@ def run_gui() -> int:
         root.drop_target_register(DND_FILES)
         def _on_drop(event):
             paths = parse_dropped_paths(event.data)
-            if paths:
+            if len(paths) > 1:
+                n = add_sources_to_queue(state["queue"], paths, preset_var.get(),
+                                         output_var.get(),
+                                         smooth=smooth_var.get(), hw=hw_var.get())
+                save_queue(state["queue"]); refresh_queue_label()
+                status_var.set(T("drop_many").format(count=n))
+            elif paths:
                 source_var.set(paths[0]); scan()
         root.dnd_bind("<<Drop>>", _on_drop)
     except Exception:
@@ -2813,9 +3193,13 @@ def run_gui() -> int:
                 report = preflight(chosen, preset_var.get(),
                                    Path(output_var.get()), build_pro(),
                                    hw_var.get())
+                fname, conflict = filename_preview(
+                    chosen[0], preset_var.get(), Path(output_var.get()))
                 root.after(0, lambda: (
                     summary_var.set(preflight_simple_text(report, lang)),
-                    preflight_var.set(preflight_full_text(report, lang))))
+                    preflight_var.set(preflight_full_text(report, lang)),
+                    filename_var.set(T("filename_preview").format(name=fname)
+                                     + (T("filename_conflict") if conflict else ""))))
             except Exception:
                 pass
         threading.Thread(target=work, daemon=True).start()
@@ -2837,6 +3221,59 @@ def run_gui() -> int:
                     messagebox.showinfo(APP_NAME, "設定已匯入，重新開啟程式生效。")
                 except Exception as e:
                     messagebox.showerror(APP_NAME, str(e))
+
+    def show_upload_guide(simple=False):
+        import webbrowser
+        jobs = state["jobs"]
+        label = max(jobs, key=lambda j: j.duration).label if jobs else "家庭影片"
+        win = tk.Toplevel(root); win.title(T("upload_guide"))
+        win.geometry("720x640")
+        frm2 = ttk.Frame(win, padding=20); frm2.pack(fill="both", expand=True)
+        ttk.Label(frm2, text=T("upload_hint"), wraplength=640).pack(anchor="w", pady=(0, 8))
+        ttk.Label(frm2, text=T("upload_privacy"), wraplength=640,
+                  foreground="#0e7490").pack(anchor="w", pady=(0, 12))
+        rec = recommend_platforms("family" if simple else "family")
+        plat_var = tk.StringVar(value=rec[0])
+        names = {k: UPLOAD_PLATFORMS[k]["name"] for k in UPLOAD_PLATFORMS}
+        if not simple:
+            prow2 = ttk.Frame(frm2); prow2.pack(fill="x", pady=(0, 8))
+            ttk.Combobox(prow2, textvariable=plat_var, state="readonly", width=28,
+                         values=rec + [k for k in UPLOAD_PLATFORMS if k not in rec]
+                         ).pack(side="left")
+            ttk.Label(prow2, text="（已按私隱優先推薦排序）",
+                      foreground="#555").pack(side="left", padx=6)
+        txt = tk.Text(frm2, wrap="word", font=("", 12), height=18)
+        txt.pack(fill="both", expand=True)
+        def render(*_a):
+            guide = upload_guide(plat_var.get(), label, lang=lang)
+            meta = guide["metadata"]
+            body = (f"平台：{guide['name']}\n私隱預設：{guide['privacy_default']}\n\n"
+                    + "\n".join(guide["steps"])
+                    + f"\n\n標題：{meta['title']}\n說明：{meta['description']}"
+                    + f"\n標籤：{', '.join(meta['tags'])}")
+            if guide["warnings"]:
+                body += "\n\n⚠️ " + "\n⚠️ ".join(guide["warnings"])
+            txt.delete("1.0", "end"); txt.insert("1.0", body)
+            return guide
+        plat_var.trace_add("write", render)
+        render()
+        brow = ttk.Frame(frm2); brow.pack(fill="x", pady=(12, 0))
+        def copy_meta():
+            meta = upload_guide(plat_var.get(), label, lang=lang)["metadata"]
+            root.clipboard_clear()
+            root.clipboard_append(f"{meta['title']}\n{meta['description']}\n"
+                                  f"{', '.join(meta['tags'])}")
+            status_var.set(T("upload_copied"))
+        def open_page():
+            url = UPLOAD_PLATFORMS[plat_var.get()]["url"]
+            if url:
+                webbrowser.open(url)
+            else:
+                messagebox.showinfo(APP_NAME, "機構內部平台請用你哋嘅 NAS/內聯網上載。")
+        reg(ttk.Button(brow, text=T("upload_copy"), command=copy_meta),
+            "upload_copy").pack(side="left")
+        reg(ttk.Button(brow, text=T("upload_open"), command=open_page),
+            "upload_open").pack(side="left", padx=8)
 
     def show_history():
         win = tk.Toplevel(root); win.title(T("history")); win.geometry("680x420")
@@ -3368,6 +3805,14 @@ def main() -> int:
     ap.add_argument("--resume", default="", metavar="佇列檔", help="續跑未完成嘅批量佇列")
     ap.add_argument("--thumbnails", default="", metavar="資料夾", help="偵測時抽標題縮圖去指定資料夾")
     ap.add_argument("--lang", choices=list(LANGS), default="zh-Hant", help="介面語言")
+    ap.add_argument("--preview-clip", type=float, default=0, metavar="秒",
+                    help="抽取預覽片段（預設15秒）去輸出資料夾，唔做正式轉換")
+    ap.add_argument("--preview-frames", type=int, default=0, metavar="幀數",
+                    help="抽幀序列預覽圖去輸出資料夾")
+    ap.add_argument("--upload-guide", default="", metavar="平台",
+                    help="顯示上載平台引導（youtube_unlisted/google_drive/whatsapp/telegram/vimeo/internal 等）")
+    ap.add_argument("--check-i18n", action="store_true",
+                    help="檢查三語介面字串齊全（缺漏回傳非零）")
     ap.add_argument("--clip-start", default="", metavar="分:秒|f幀", help="片段開始（如 1:30 或 f250）")
     ap.add_argument("--clip-end", default="", metavar="分:秒|f幀", help="片段結束")
     ap.add_argument("--merge", action="store_true", help="多來源/多標題合併成一條影片（章節保留）")
@@ -3399,6 +3844,13 @@ def main() -> int:
     ap.add_argument("--no-verify", action="store_true", help="關閉完成後自動驗證（預設開）")
     ap.add_argument("--version", action="version", version=f"{APP_NAME} {VERSION}")
     args = ap.parse_args()
+    if getattr(args, "check_i18n", False):
+        report = check_i18n()
+        print(f"三語檢查：{report['strings']} 個介面字串、{report['presets']} 個預設名 × "
+              f"{len(report['langs'])} 語言；缺漏 {len(report['missing'])}")
+        for m in report["missing"]:
+            print(f"  缺漏：{m}")
+        return 0 if report["ok"] else 1
     if args.setup_ffmpeg:
         try:
             f, p = setup_ffmpeg(print)

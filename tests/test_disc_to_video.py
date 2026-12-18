@@ -450,4 +450,68 @@ check("v2.4 三語字串", all(all(d.STRINGS[k].get(l) for l in d.LANGS) for k i
       f"共 {len(d.STRINGS)} 個字串")
 
 
+# 31) v2.5 版面寬鬆化（普通模式間距大過進階、邊距足夠）
+ln, la = d.layout_metrics("normal"), d.layout_metrics("advanced")
+check("版面寬鬆化", ln["outer_padding"] >= 24 and ln["section_gap"] >= 18
+      and ln["card_padding"] >= 12 and ln["outer_padding"] > la["outer_padding"]
+      and la["section_gap"] >= 12,
+      f"普通邊距 {ln['outer_padding']}、分區 {ln['section_gap']}；進階邊距 {la['outer_padding']}")
+
+# 32) v2.5 預覽片段 + 幀序列
+job = d.discover(pal)[0]
+check("預覽起點避片頭", d.preview_start(job, 2) >= 0)
+clip = d.make_preview_clip(job, TMP / "preview.mp4", seconds=2)
+cdur = float(probe(clip)["format"]["duration"]) if clip else 0
+check("預覽片段抽取", bool(clip) and clip.stat().st_size > 0 and 1.5 <= cdur <= 2.6,
+      f"{clip.stat().st_size//1024 if clip else 0} KB、{cdur:.1f}s")
+pframes = d.preview_frames(job, TMP / "pframes", count=4)
+check("預覽幀序列", len(pframes) == 4 and all(f.stat().st_size > 0 for f in pframes))
+
+# 33) v2.5 缺口功能：多檔入佇列 / 佇列暫停 / 檔名預覽衝突
+q = []
+n = d.add_sources_to_queue(q, [str(pal), "  ", str(pal)], "universal", str(TMP))
+check("多檔加入佇列", n == 2 and len(q) == 2)
+st = d.queue_pause_state(q, True)
+check("佇列暫停狀態", st["paused"] and st["pending"] == 2 and st["done"] == 0)
+fname, conflict = d.filename_preview(job, "universal", TMP)
+check("檔名預覽", fname.endswith(".mp4") and not conflict, fname)
+(TMP / fname).write_bytes(b"x")
+fname2, conflict2 = d.filename_preview(job, "universal", TMP)
+check("檔名衝突提示", conflict2 and fname2 == fname)
+
+# 34) v2.5 三語檢查工具 + 新字串
+rep = d.check_i18n()
+check("三語檢查工具", rep["ok"] and rep["missing"] == []
+      and all(all(d.STRINGS[k].get(l) for l in d.LANGS) for k in
+              ("preview", "preview_hint", "more_options", "tools_group",
+               "queue_pause", "queue_resume", "filename_preview", "drop_many")),
+      f"{rep['strings']} 字串 × {len(rep['langs'])} 語言缺漏 0")
+
+
+# 35) v2.5 上載平台引導：推薦/私隱預設/範本/規格檢查
+rec = d.recommend_platforms("family")
+check("家庭推薦私隱優先", rec[0] == "youtube_unlisted"
+      and all(d.UPLOAD_PLATFORMS[k]["privacy"] != "public" for k in rec), str(rec))
+rec_kid = d.recommend_platforms("public", has_children=True)
+check("兒童內容唔推公開", all(d.UPLOAD_PLATFORMS[k]["privacy"] != "public"
+      for k in rec_kid), str(rec_kid))
+check("機構推薦內部優先", d.recommend_platforms("institution")[0] == "internal")
+guide = d.upload_guide("youtube_unlisted", "婚禮光碟", "婚禮.mp4", 500,
+                       has_children=True)
+check("上載引導清單", guide["privacy_default"] == "unlisted"
+      and any("兒童" in x for x in guide["steps"])
+      and any("版權" in x for x in guide["steps"])
+      and any("唔好喺程式入密碼" in x for x in guide["steps"]))
+meta = d.upload_metadata_template("婚禮光碟", "en")
+check("文案範本三語", meta["title"] and meta["tags"]
+      and d.upload_metadata_template("x", "zh-Hans")["description"]
+      and d.upload_metadata_template("x", "zh-Hant")["description"])
+warns = d.check_upload_spec("whatsapp", "a.mkv", 500)
+check("規格檢查警告", len(warns) >= 2, "；".join(warns))
+check("規格檢查通過", d.check_upload_spec("youtube_unlisted", "a.mp4", 500) == [])
+check("上載字串三語", all(all(d.STRINGS[k].get(l) for l in d.LANGS) for k in
+      ("upload_guide", "share_family", "upload_hint", "upload_copy",
+       "upload_open", "upload_privacy")))
+
+
 print(f"\n全部 {len(PASS)} 項測試通過 ✓  素材喺 {TMP}")
