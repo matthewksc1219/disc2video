@@ -1,127 +1,93 @@
-# 碟影轉檔 Disc2Video
+# DiscToVideo 影片光碟一鍵轉檔
 
-將 DVD 光碟／`VIDEO_TS` 資料夾／ISO／VOB 轉做 MP4、MKV、WebM 影片，
-或者 MP3、M4A、FLAC、WAV、Opus 聲音檔。可逐條揀聲道同字幕，
-介面有**繁體中文／简体中文／English** 即時切換（右上角，選擇會記住）。
+將影片光碟轉成影片檔。**唔使識編碼**：揀來源、揀用途、撳「一鍵轉換」，
+編碼、音軌、字幕、去交錯、畫面比例全部由程式自動決定。
 
-## 點解 HandBrake 轉出嚟唔流暢？呢個程式點解決
+## 支援來源（未加密、你有權轉換嘅光碟／檔案）
 
-唔流暢通常唔係編碼器差，而係設定錯：
+| 來源 | 點揀 |
+|---|---|
+| DVD | 光碟機，或者 `VIDEO_TS` 資料夾，或者 `.VOB` / DVD `.ISO` |
+| VCD / SVCD | 光碟機，或者 `MPEGAV` 資料夾，或者 `.DAT` / `.MPG` |
+| Blu-ray | `BDMV` 資料夾，或者 `.M2TS` |
+| 一般影片 | MP4 / MKV / MOV / AVI / TS / WMV / WebM 等 |
 
-| 問題 | 原因 | 本程式做法 |
-|---|---|---|
-| 畫面一頓一頓 | 夾硬改幀率（PAL 25fps 轉 30fps、電影 23.976 轉 25） | 預設**保留原幀率**，唔亂改 |
-| 橫紋／鋸齒、動作拖影 | DVD 隔行掃描（25i／29.97i）無正確去隔行 | 智能 Decomb；「流暢優先 Bob」將 25i→50p、29.97i→59.94p |
-| 電影碟動作唔順 | NTSC 3:2 pulldown 未還原 | Detelecine 模式 |
-| 舊電視／平板播 H.265 卡 | 裝置硬件解碼唔支援 | 預設 H.264；細檔案 H.265 有警告 |
-| 轉完先發現字幕／聲道錯 | 無預覽 | **先轉 30 秒預覽**，甚至三種流暢模式各轉 20 秒比較，啱先轉全片 |
+> **加密界線**：本程式不包含、亦不會繞過 CSS / AACS / 區碼等光碟加密保護。
+> 商業加密光碟會如實報告讀唔到，唔會扮轉到。自己拍攝、自己製作、
+> 機構授權或未加密嘅光碟，全部功能都用得。
 
-## 快速開始（唔使煩編碼）
+## 輸出用途（揀用途，唔使揀編碼）
 
-1. 解壓成個資料夾。
-2. 開啟程式：
-   - macOS：雙擊 `run_mac.command`（第一次可能要右鍵→開啟）
-   - Windows：雙擊 `run_windows.bat`
-   - Linux：`./run_linux.sh`
-   - 需要 Python 3（macOS 會自動提示安裝；Windows 去 python.org 裝，記得剔「Add to PATH」）。
-3. **編碼器唔使自己搵**：程式開頭會自動檢查 H.264／H.265／AAC／AC-3／MP3／FLAC／VP9／Opus 齊唔齊。
-   缺咗會問你，撳「是」即一鍵安裝官方完整版（HandBrakeCLI + FFmpeg）到程式嘅 `tools/` 資料夾，
-   唔使改 PATH、唔使管理員權限、唔使裝 codec pack。之後頂部會顯示「✓ 編碼器齊全」。
-4. 揀來源（光碟機／VIDEO_TS／ISO）→ 自動掃描標題、聲道、字幕 → 揀啱 →
-   先撳「先轉 30 秒預覽試片」檢查流暢度、字幕、聲道 → 啱就「開始轉全片」。
+- **一鍵通用 MP4（推薦）** H.264 + AAC，手機／電腦／電視／WhatsApp 都播到
+- **收藏原汁原味 MKV** 唔重新編碼，保留全部音軌字幕，零損失、最快
+- **高畫質細檔案 MP4** H.265，檔案細約一半
+- **最新細檔案 MKV** AV1 + Opus，檔案最細
+- **舊裝置相容 MP4** 720p 立體聲
+- **只抽聲音 MP3** 演唱會碟／講座碟
 
-## 格式點揀
+## 流暢優先（預設開）
 
-- **MP4**：最兼容（手機、電視、QuickTime）。字幕建議**燒錄**（DVD 字幕係圖片，
-  軟字幕入 MP4 好多播放器唔顯示）；聲道用 AAC 立體聲最穩。
-- **MKV**：收藏最佳。可保留多條原聲（AC-3／DTS 直通）同多條**軟字幕**隨時開關。
-- **WebM**：網頁播放用。
-- **聲音檔**：MP3／M4A（一般聽）、FLAC／WAV（無損收藏）、Opus（檔案最細）。
-  揀多條聲道會逐條出檔（`_audio1`、`_audio2`…）。
-- **無損封裝 MKV**：原畫質原聲直接封裝，檔案最大，適合先備份後再壓。
+- DVD 交錯畫面逐場還原：PAL 25i → **50p**、NTSC 29.97i → **59.94p**，唔掉幀、動作唔窒
+- 逐行畫面保留原幀率，唔製造 judder
+- 修復光碟時間戳 + 音訊同步校正，防音畫唔同步
+- 還原正確畫面比例（DVD 像素唔係正方形，16:9 唔會變形）
 
-## 其他功能
+## 音軌同字幕可選擇
 
-全部標題逐個轉（劇集碟）、外置 SRT 字幕、自動裁黑邊、輕度降噪、音量平衡
-（對白太細聲）、硬件加速編碼、預計檔案大小、來源智能建議、完成彈碟、
-轉檔後自動驗證（時長／聲道／字幕軌報告）、中途取消唔留爛檔。
+- 偵測後逐條列出：語言（廣東話／英文／日文…）、編碼、聲道，**預設全部保留**，可逐條取消
+- 字幕方式：自動（推薦）／保留可開關字幕／燒入畫面／唔要字幕
+- DVD 圖像字幕入 MP4 會自動燒入畫面；想保留可開關字幕揀 MKV 預設
+- 第一條揀咗嘅音軌／字幕自動設為預設，播放器播啱嗰條
 
-## 要留意（重要）
+## 專業設定（⚙ 按鈕，唔開都得）
 
-1. **複製保護**：本程式不含解密。受 CSS 等複製保護嘅商業 DVD 可能讀唔到——
-   HandBrake 官方亦只支援無複製保護嘅來源。只轉你有權處理嘅影碟／檔案，唔好分發。
-2. **正片未必係標題 1**：程式預設揀最長標題，但劇集碟／導演剪輯版要自己核對時長。
-   DVD 選單唔會保留。
-3. **字幕係圖片唔係文字**：軟字幕只喺 MKV 先穩陣；MP4 燒錄就邊度都睇到，
-   但之後關唔到。自動裁黑邊有機會裁到貼邊字幕，預覽時睇清楚，唔啱就熄咗佢。
-4. **多聲道入 MP4**：部分電視只播第一條；要保留粵／國／英多聲道，MKV 較好。
-5. **時間同空間**：全片編碼要幾十分鐘至幾小時（視乎電腦），期間唔好瞓機／關機；
-   預留約預計大小兩倍空間。光碟花咗／光碟機供電唔穩會讀取失敗或中途出錯。
-6. **唔好放大**：DVD 係標清，放大到 1080p 唔會清啲，只會大檔同更易卡。
-7. 轉完拉去片尾檢查一次時長同聲畫同步，先好收起隻碟；重要影碟建議另做一份備份。
+- 品質 CRF、編碼速度、**目標檔案大小兩遍編碼**、最高解析度
+- 自動去黑邊、降噪（輕／強）、銳化、旋轉、HDR 轉 SDR（UHD 碟唔會灰濛濛）
+- 音量正規化 EBU R128、聲道混音、音畫同步微調（ms）
+- 只轉主片（跳過選單／預告／花絮）、按章節分割、預覽片段
+- 元資料（標題／年份）、檔名範本 `{title} {preset} {date}`
+- 完成後抽封面圖、全片解碼驗證 + SHA-256 報告、彈出光碟
+- 花碟容錯讀取：跳過損壞幀，唔好成條片停低
+- 硬件加速自動偵測（NVIDIA / Intel QSV / AMD / Apple VideoToolbox），失敗自動改 CPU
 
-## 命令列（進階）
+## 安裝（只需一次）
+
+需要 Python 3.10+ 同 FFmpeg 引擎：
+
+1. **FFmpeg**：由 https://ffmpeg.org/download.html 下載，將 `ffmpeg` 同 `ffprobe`
+   放喺程式旁邊嘅 `tools/` 資料夾（最穩陣），或者安裝到系統 PATH。
+   Windows 可用 `winget install Gyan.FFmpeg`；Mac 可用 `brew install ffmpeg`。
+2. **啟動**：Windows 雙擊 `啟動_Windows.bat`；Mac 雙擊 `啟動_Mac.command`；
+   或者執行 `python3 disc_to_video.py`。
+
+## 指令版（進階／批量）
 
 ```bash
-python3 dvd2video.py doctor          # 檢查編碼器
-python3 dvd2video.py setup           # 一鍵安裝／修復編碼器
-python3 dvd2video.py scan /Volumes/DVD
-python3 dvd2video.py convert /Volumes/DVD --format mp4 --audio 1 --subtitles 1 --preview 30
-python3 dvd2video.py convert /Volumes/DVD --format mkv --audio all --subtitles all --subtitle-mode soft --audio-mode copy
-python3 dvd2video.py convert /Volumes/DVD --format mp3 --audio 1,2
-python3 dvd2video.py convert /Volumes/DVD --preview-compare
-python3 dvd2video.py --lang en scan disc.iso     # zh_hant / zh_hans / en
+python3 disc_to_video.py D:\ --list                     # 只偵測標題/音軌/字幕
+python3 disc_to_video.py D:\ --preset universal --yes   # 一鍵通用
+python3 disc_to_video.py ~/VIDEO_TS --audio 1 --subtitle 2 --yes
+python3 disc_to_video.py ~/VIDEO_TS --main-only --target-size 700 --yes
+python3 disc_to_video.py ~/VIDEO_TS --crop auto --loudnorm --verify --thumbnail --yes
+python3 disc_to_video.py --help                         # 全部專業參數
 ```
 
-## 技術說明
+## 打包成單一程式（畀其他人用）
 
-雙引擎：HandBrakeCLI（DVD 結構、章節、角度最完整）＋ FFmpeg（聲音抽取、
-無損封裝、後備）。一鍵安裝只下載官方來源（HandBrake GitHub 發佈、
-gyan.dev／evermeet.cx 嘅 FFmpeg 完整版，ffmpeg.org 連結嘅建置者），
-有 SHA-256 校驗（來源有提供時）。程式本身只用 Python 標準庫。
+```bash
+pip install pyinstaller
+# Windows
+pyinstaller --onefile --windowed --name DiscToVideo disc_to_video.py
+# Mac
+pyinstaller --onefile --windowed --name DiscToVideo disc_to_video.py
+```
 
----
+將 `ffmpeg` / `ffprobe` 放喺打包後程式旁邊嘅 `tools/` 資料夾一齊派發
+（留意 FFmpeg 授權條款，派發時附上授權文件）。
 
-## 简体中文摘要
+## 常見問題
 
-DVD／VIDEO_TS／ISO 转 MP4、MKV、WebM 或 MP3、M4A、FLAC、WAV、Opus 声音文件；
-可多选音轨与字幕（软字幕／烧录）；界面繁体／简体／English 即时切换。
-首次打开自动检查编码器，缺了点「是」一键安装官方完整版，不用自己找 codec。
-流畅关键：保留原帧率、智能去隔行／Bob 50p·59.94p、先转 30 秒预览再转全片。
-注意：不含解密，受复制保护的商业 DVD 可能无法读取；只转换你有权处理的光盘。
-
-## English summary
-
-Convert DVD / VIDEO_TS / ISO to MP4, MKV, WebM or MP3, M4A, FLAC, WAV, Opus audio.
-Pick any audio/subtitle tracks (soft or burned-in); UI in Traditional Chinese,
-Simplified Chinese or English. On first launch it checks for all required codecs
-and offers one-click installation of the official HandBrakeCLI + FFmpeg builds —
-no codec hunting, no PATH editing. Smoothness: keep the source frame rate,
-smart deinterlace / Bob to 50p·59.94p, and always make a 30-second preview first.
-Note: no decryption is included; copy-protected commercial DVDs may not read.
-Convert only discs/files you have the right to process.
-
-## v1.1：六個問題點解決
-
-1. **複製保護**：唔會解密（無得繞過），但會分辨係保護／區碼／碟花並用三語講清楚下一步。
-2. **正片偵測**：按時長＋章節＋聲道＋字幕評分標示 ★ 建議標題；重覆標題、劇集碟會警告；
-   「備份原碟結構」可保留選單（用 VLC 開）。
-3. **字幕**：剔「字幕 OCR」可將圖片字幕認做文字 SRT，MP4 都可開關（OCR 要校對）；
-   燒錄字幕時自動熄裁黑邊，唔會裁走字幕。
-4. **多聲道 MP4**：剔「每條聲道一個檔案」，電視只播第一條都無問題。
-5. **時間／空間／碟花**：轉前檢查空間、電源、碟身抽查；防瞓機、顯示 ETA、
-   可暫停／繼續（Mac／Linux）、失敗自動用另一引擎重試一次。
-6. **唔放大**：鎖定原解像度，可輕度銳化代替；轉完自動檢查片頭片尾解碼同聲畫同步差。
-
-## v1.2 — 所有編碼器已包埋，用家乜都唔使裝
-
-打包版 App 內置完整編碼器：FFmpeg/ffprobe（H.264、H.265、VP9、AAC、AC-3、
-MP3、FLAC、Opus、MPEG-2 解碼、DVD 圖片字幕解碼、DVD 結構讀取），
-Mac／Windows 版另外內置官方 HandBrakeCLI。唔使裝 Python、唔使裝
-HandBrake、唔使搵 codec。代價係 App 體積約 150 MB。
-
-打包流程（`packaging/fetch_codecs.py`）會喺打包時自動下載官方便攜版
-編碼器並驗證齊全，先至封入 App；GitHub Actions 流程同樣自動做，
-一次過出 Mac（Apple Silicon＋Intel）、Windows、Linux 四版。
-字幕 OCR 亦已包埋（RapidOCR 中英模型），唔使裝 Tesseract；
-OCR 失敗時仍會自動改用燒錄字幕，唔影響轉檔。
+- **讀唔到隻碟？** 確認光碟機讀到碟、揀啱光碟機／`VIDEO_TS` 資料夾；
+  加密商業碟本程式唔會破除保護，會如實報告。
+- **轉得慢？** 揀「收藏原汁原味」最快（唔重新編碼）；或者確認硬件加速有開。
+- **檔案太大？** 揀 H.265／AV1，或者專業設定填目標檔案大小。
+- **字幕唔見咗？** DVD 圖像字幕入 MP4 係燒入畫面；想可開關就揀 MKV。

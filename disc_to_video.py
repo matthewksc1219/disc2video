@@ -1,0 +1,1438 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+DiscToVideo — 影片光碟一鍵轉影片檔
+====================================
+設計原則：使用者只揀「放邊度」同撳「一鍵轉換」，
+編碼、音軌、字幕、去交錯、畫面比例全部由程式自動決定。
+
+支援來源（只處理使用者有權轉換、未加密嘅光碟／檔案）：
+  DVD      : 光碟機 / VIDEO_TS 資料夾 / VOB / DVD ISO（未加密）
+  VCD/SVCD : MPEGAV 資料夾 / .DAT / .MPG
+  Blu-ray  : BDMV 資料夾 / .M2TS（未加密）
+  一般影片 : MP4 / MKV / MOV / AVI / TS / WMV / FLV / WebM 等
+
+輸出預設（唔使識編碼，揀用途就得）：
+  universal  一鍵通用 MP4   H.264 + AAC，手機/電腦/電視都播到（推薦）
+  archive    收藏原汁原味   MKV 直接複製所有影音字幕軌，零畫質損失、最快
+  hevc       高畫質細檔案   H.265/HEVC + AAC，檔案細約一半
+  av1        最新細檔案     AV1 + Opus (MKV)，檔案最細、轉得較慢
+  compatible 舊裝置相容     720p H.264 + AAC 立體聲
+  audio      只抽聲音       MP3
+
+引擎：FFmpeg / FFprobe（自動喺 tools/、程式旁邊、PATH 入面搵）。
+本程式不包含、亦不會繞過 CSS / AACS 等光碟加密保護。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+APP_NAME = "DiscToVideo 影片光碟轉檔"
+VERSION = "1.2.0"
+
+VIDEO_EXTS = {".vob", ".mpg", ".mpeg", ".dat", ".m2ts", ".mts", ".ts",
+              ".mp4", ".mkv", ".mov", ".avi", ".wmv", ".flv", ".webm",
+              ".m4v", ".3gp", ".rmvb", ".divx"}
+TEXT_SUB_CODECS = {"subrip", "srt", "ass", "ssa", "mov_text", "webvtt",
+                   "text", "microdvd", "mpl2", "pjs", "vplayer"}
+BITMAP_SUB_CODECS = {"dvd_subtitle", "dvb_subtitle", "hdmv_pgs_subtitle",
+                     "xsub", "pgssub"}
+
+PRESETS = {
+    "universal":  ("一鍵通用 MP4（推薦）", ".mp4",
+                   "手機、電腦、電視、WhatsApp 都播到；畫質接近原碟"),
+    "archive":    ("收藏原汁原味 MKV", ".mkv",
+                   "唔重新編碼，保留全部音軌字幕，零損失、最快、檔案最大"),
+    "hevc":       ("高畫質細檔案 MP4", ".mp4",
+                   "H.265 編碼，畫質相若但檔案細約一半；較新裝置先播到"),
+    "av1":        ("最新細檔案 MKV", ".mkv",
+                   "AV1 編碼檔案最細，適合長期收藏；轉換時間較長"),
+    "compatible": ("舊裝置相容 MP4", ".mp4",
+                   "720p 立體聲，舊電視、舊平板、車機都播到"),
+    "audio":      ("只抽聲音 MP3", ".mp3",
+                   "演唱會碟、講座碟只保留聲音"),
+}
+
+# ---------------------------------------------------------------- 工具尋找
+def _candidate_dirs() -> list[Path]:
+    dirs = []
+    if getattr(sys, "frozen", False):            # PyInstaller 打包後
+        dirs.append(Path(sys.executable).resolve().parent)
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            dirs.append(Path(meipass))
+    here = Path(__file__).resolve().parent
+    dirs += [here, here / "tools", Path.cwd(), Path.cwd() / "tools"]
+    if platform.system() == "Darwin":
+        dirs += [Path("/opt/homebrew/bin"), Path("/usr/local/bin")]
+    if platform.system() == "Windows":
+        for base in (os.environ.get("ProgramFiles", r"C:\Program Files"),
+                     os.environ.get("LOCALAPPDATA", "")):
+            if base:
+                dirs += [Path(base) / "ffmpeg" / "bin", Path(base) / "FFmpeg" / "bin"]
+    return dirs
+
+def find_tool(name: str) -> str | None:
+    env = os.environ.get(f"DISC2VIDEO_{name.upper()}")
+    if env and Path(env).exists():
+        return env
+    exe = name + (".exe" if platform.system() == "Windows" else "")
+    for d in _candidate_dirs():
+        p = d / exe
+        if p.exists():
+            return str(p)
+    return shutil.which(name)
+
+CONFIG_DIR = Path.home() / ".disc2video"
+CONFIG_FILE = CONFIG_DIR / "config.json"
+
+def load_config() -> dict:
+    try:
+        return json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+def save_config(data: dict) -> None:
+    try:
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        CONFIG_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2),
+                               encoding="utf-8")
+    except Exception:
+        pass
+
+FFMPEG = find_tool("ffmpeg") or (
+    str(CONFIG_DIR / "tools" / ("ffmpeg.exe" if platform.system() == "Windows" else "ffmpeg"))
+    if (CONFIG_DIR / "tools" / ("ffmpeg.exe" if platform.system() == "Windows" else "ffmpeg")).exists() else None)
+FFPROBE = find_tool("ffprobe") or (
+    str(CONFIG_DIR / "tools" / ("ffprobe.exe" if platform.system() == "Windows" else "ffprobe"))
+    if (CONFIG_DIR / "tools" / ("ffprobe.exe" if platform.system() == "Windows" else "ffprobe")).exists() else None)
+
+FFMPEG_DOWNLOADS = {
+    # (系統, 架構) -> [(網址, 壓縮格式)]；來源為 ffmpeg.org 連結嘅社群建置
+    ("Windows", "AMD64"): [("https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip", "zip")],
+    ("Windows", "x86_64"): [("https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip", "zip")],
+    ("Darwin", "arm64"): [("https://evermeet.cx/ffmpeg/getrelease/zip", "zip"),
+                          ("https://evermeet.cx/ffprobe/getrelease/zip", "zip")],
+    ("Darwin", "x86_64"): [("https://evermeet.cx/ffmpeg/getrelease/zip", "zip"),
+                           ("https://evermeet.cx/ffprobe/getrelease/zip", "zip")],
+    ("Linux", "x86_64"): [("https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz", "tar.xz")],
+    ("Linux", "aarch64"): [("https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-arm64-static.tar.xz", "tar.xz")],
+}
+
+def setup_ffmpeg(progress=None) -> tuple[str, str]:
+    """首次使用自動下載 FFmpeg 引擎到使用者資料夾，唔使使用者自己搵。
+    只經 HTTPS 下載，只抽出 ffmpeg/ffprobe 兩個檔，防路徑穿越。"""
+    import io, tarfile, urllib.request, zipfile
+    key = (platform.system(), platform.machine())
+    downloads = FFMPEG_DOWNLOADS.get(key)
+    if not downloads:
+        raise RuntimeError(f"呢個平台（{key[0]} {key[1]}）未支援自動安裝，"
+                           "請跟 README 手動安裝 FFmpeg。")
+    dest = CONFIG_DIR / "tools"
+    dest.mkdir(parents=True, exist_ok=True)
+    wanted = {"ffmpeg", "ffprobe", "ffmpeg.exe", "ffprobe.exe"}
+    for url, kind in downloads:
+        if progress:
+            progress(f"下載緊轉換引擎…（{url.split('/')[2]}）")
+        req = urllib.request.Request(url, headers={"User-Agent": "DiscToVideo"})
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            data = resp.read()
+        if kind == "zip":
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                for info in z.infolist():
+                    name = Path(info.filename).name
+                    if name in wanted and not info.is_dir():
+                        (dest / name).write_bytes(z.read(info))
+        else:
+            with tarfile.open(fileobj=io.BytesIO(data), mode="r:xz") as t:
+                for member in t.getmembers():
+                    name = Path(member.name).name
+                    if name in wanted and member.isfile():
+                        f = t.extractfile(member)
+                        if f:
+                            (dest / name).write_bytes(f.read())
+    exe = ".exe" if platform.system() == "Windows" else ""
+    ffmpeg, ffprobe = dest / f"ffmpeg{exe}", dest / f"ffprobe{exe}"
+    if not ffmpeg.exists() or not ffprobe.exists():
+        raise RuntimeError("引擎下載完成但搵唔到 ffmpeg/ffprobe，請手動安裝。")
+    for f in (ffmpeg, ffprobe):
+        f.chmod(0o755)
+    r = subprocess.run([str(ffmpeg), "-version"], capture_output=True, timeout=30)
+    if r.returncode != 0:
+        raise RuntimeError("引擎安裝後無法執行，請手動安裝 FFmpeg。")
+    global FFMPEG, FFPROBE, _encoder_cache
+    FFMPEG, FFPROBE, _encoder_cache = str(ffmpeg), str(ffprobe), None
+    return str(ffmpeg), str(ffprobe)
+
+_encoder_cache: set[str] | None = None
+def available_encoders() -> set[str]:
+    global _encoder_cache
+    if _encoder_cache is None:
+        _encoder_cache = set()
+        if FFMPEG:
+            try:
+                out = subprocess.run([FFMPEG, "-hide_banner", "-encoders"],
+                                     capture_output=True, text=True, timeout=30).stdout
+                for line in out.splitlines():
+                    parts = line.split()
+                    if len(parts) >= 2 and len(parts[0]) == 6:
+                        _encoder_cache.add(parts[1])
+            except Exception:
+                pass
+    return _encoder_cache
+
+def pick_encoder(*names: str) -> str | None:
+    enc = available_encoders()
+    for n in names:
+        if n in enc:
+            return n
+    return None
+
+def require_ffmpeg() -> None:
+    if not FFMPEG or not FFPROBE:
+        raise RuntimeError(
+            "搵唔到 FFmpeg 引擎。請將 ffmpeg 同 ffprobe 放喺程式旁邊嘅 tools 資料夾，"
+            "或者跟 README 安裝一次，之後就唔使再理。")
+
+# ---------------------------------------------------------------- 資料結構
+@dataclass
+class Job:
+    label: str                       # 顯示名 / 輸出檔名主體
+    inputs: list[Path]               # 一個標題可由多個 VOB 組成
+    source_type: str = "檔案"        # DVD / VCD / Blu-ray / 檔案
+    duration: float = 0.0            # 秒
+    streams: list[dict] = field(default_factory=list)
+    size: int = 0                    # 來源總 bytes
+    selected_audio: set[int] | None = None   # stream index；None=全部（預設）
+    selected_subs: set[int] | None = None    # stream index；None=全部（預設）
+    subtitle_mode: str = "auto"  # auto=MP4燒入圖像字幕/MKV保留可選；keep/burn/none
+    chapters: list[dict] = field(default_factory=list)
+    start: float = 0.0           # 片段起點（秒），0=由頭
+    end: float = 0.0             # 片段終點（秒），0=到尾
+
+    @property
+    def effective_duration(self) -> float:
+        if self.end > self.start:
+            return self.end - self.start
+        return max(self.duration - self.start, 0.0)
+
+    def audio_tracks(self) -> list[dict]:
+        return [x for x in self.streams if x.get("codec_type") == "audio"]
+
+    def subtitle_tracks(self) -> list[dict]:
+        return [x for x in self.streams if x.get("codec_type") == "subtitle"]
+
+    def chosen_audio(self) -> list[dict]:
+        t = self.audio_tracks()
+        return t if self.selected_audio is None else [x for x in t if x["index"] in self.selected_audio]
+
+    def chosen_subs(self) -> list[dict]:
+        if self.subtitle_mode == "none":
+            return []
+        t = self.subtitle_tracks()
+        return t if self.selected_subs is None else [x for x in t if x["index"] in self.selected_subs]
+
+    @property
+    def summary(self) -> str:
+        v = [s for s in self.streams if s.get("codec_type") == "video"]
+        a = [s for s in self.streams if s.get("codec_type") == "audio"]
+        s_ = [s for s in self.streams if s.get("codec_type") == "subtitle"]
+        bits = [self.source_type]
+        if self.duration:
+            bits.append(fmt_duration(self.duration))
+        if v:
+            bits.append(f"{v[0].get('width','?')}×{v[0].get('height','?')} {v[0].get('codec_name','')}")
+        if a:
+            langs = ",".join(sorted({(x.get('tags') or {}).get('language', '?') for x in a}))
+            bits.append(f"{len(a)} 條音軌({langs})")
+        if s_:
+            bits.append(f"{len(s_)} 條字幕")
+        return " · ".join(bits)
+
+LANG_NAMES = {"yue": "廣東話", "chi": "中文", "zho": "中文", "eng": "英文",
+              "jpn": "日文", "kor": "韓文", "cmn": "普通話", "und": "未標示"}
+
+def track_label(stream: dict, pos: int) -> str:
+    tags = stream.get("tags") or {}
+    lang = LANG_NAMES.get(tags.get("language", ""), tags.get("language") or "未標示")
+    title = tags.get("title") or ""
+    extra = ""
+    if stream.get("codec_type") == "audio":
+        ch = stream.get("channels")
+        extra = f"，{ch} 聲道" if ch else ""
+        if stream.get("disposition", {}).get("default"):
+            extra += "，預設"
+    kind = "音軌" if stream.get("codec_type") == "audio" else "字幕"
+    return f"{kind} {pos}：{lang}{('「'+title+'」') if title else ''}（{stream.get('codec_name','?')}{extra}）"
+
+def fmt_duration(sec: float) -> str:
+    sec = int(round(sec))
+    h, m, s = sec // 3600, (sec % 3600) // 60, sec % 60
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+def fmt_size(n: int) -> str:
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.1f} {unit}" if unit != "B" else f"{n} B"
+        n /= 1024
+    return f"{n:.1f} GB"
+
+def sanitize(name: str) -> str:
+    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", name).strip(" .")
+    return name[:80] or "影片"
+
+# ---------------------------------------------------------------- 探測
+def probe_file(path: Path) -> dict:
+    require_ffmpeg()
+    cmd = [FFPROBE, "-v", "quiet", "-print_format", "json",
+           "-show_format", "-show_streams", "-show_chapters", str(path)]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    if r.returncode != 0 or not r.stdout.strip():
+        return {}
+    try:
+        return json.loads(r.stdout)
+    except json.JSONDecodeError:
+        return {}
+
+def enrich(job: Job) -> Job:
+    """補上時長、串流、大小。VOB 群組逐個計時長再相加。"""
+    job.size = sum(p.stat().st_size for p in job.inputs if p.exists())
+    total = 0.0
+    for i, p in enumerate(job.inputs):
+        info = probe_file(p)
+        dur = float((info.get("format") or {}).get("duration") or 0)
+        total += dur
+        if i == 0:
+            job.streams = info.get("streams") or []
+            job.chapters = info.get("chapters") or []
+    job.duration = total
+    return job
+
+# ---------------------------------------------------------------- 來源偵測
+def _find_child_dir(root: Path, name: str) -> Path | None:
+    if root.name.upper() == name:
+        return root
+    for p in root.iterdir() if root.is_dir() else []:
+        if p.is_dir() and p.name.upper() == name:
+            return p
+    return None
+
+def discover(source: Path) -> list[Job]:
+    """自動判斷光碟類型，回傳要轉換嘅標題清單。"""
+    source = source.expanduser()
+    if not source.exists():
+        raise FileNotFoundError(f"搵唔到來源：{source}")
+    disc_label = sanitize(source.name or source.anchor.strip("\\/") or "光碟")
+
+    if source.is_file():
+        if source.suffix.lower() == ".iso":
+            return [enrich(Job(disc_label, [source], "光碟映像 ISO"))]
+        if source.suffix.lower() in VIDEO_EXTS:
+            return [enrich(Job(sanitize(source.stem), [source], "檔案"))]
+        raise ValueError(f"唔支援嘅檔案類型：{source.suffix}")
+
+    jobs: list[Job] = []
+
+    # DVD: VIDEO_TS / VTS_xx_y.VOB（_0 係選單，跳過；同一 xx 串連成一條片）
+    video_ts = _find_child_dir(source, "VIDEO_TS")
+    if video_ts:
+        groups: dict[str, list[Path]] = {}
+        for p in sorted(video_ts.iterdir()):
+            m = re.match(r"VTS_(\d{2})_([1-9])\.VOB$", p.name, re.I)
+            if m:
+                groups.setdefault(m.group(1), []).append(p)
+        # 主片通常最長；短嘅花絮都保留，唔會擅自掉棄
+        for idx, (vts, files) in enumerate(sorted(groups.items()), 1):
+            files.sort(key=lambda p: p.name.upper())
+            jobs.append(enrich(Job(f"{disc_label}_標題{idx:02d}", files, "DVD")))
+        if jobs:
+            return jobs
+
+    # VCD / SVCD: MPEGAV / AVSEQxx.DAT
+    mpegav = _find_child_dir(source, "MPEGAV") or _find_child_dir(source, "MPEG2")
+    if mpegav:
+        for p in sorted(mpegav.iterdir()):
+            if p.suffix.lower() in {".dat", ".mpg", ".mpeg"}:
+                jobs.append(enrich(Job(f"{disc_label}_{sanitize(p.stem)}", [p], "VCD")))
+        if jobs:
+            return jobs
+
+    # Blu-ray: BDMV/STREAM/*.m2ts（未加密；主片通常係最大嗰個）
+    bdmv = _find_child_dir(source, "BDMV")
+    if bdmv:
+        stream = _find_child_dir(bdmv, "STREAM")
+        if stream:
+            clips = [p for p in sorted(stream.iterdir())
+                     if p.suffix.lower() == ".m2ts" and p.stat().st_size > 10 * 1024 * 1024]
+            clips.sort(key=lambda p: p.stat().st_size, reverse=True)
+            for idx, p in enumerate(clips, 1):
+                label = f"{disc_label}_主影片" if idx == 1 else f"{disc_label}_片段{idx:02d}"
+                jobs.append(enrich(Job(label, [p], "Blu-ray")))
+            if jobs:
+                return jobs
+
+    # 一般資料夾：入面所有影片檔
+    for p in sorted(source.rglob("*")):
+        if p.is_file() and p.suffix.lower() in VIDEO_EXTS:
+            jobs.append(enrich(Job(sanitize(p.stem), [p], "檔案")))
+    if not jobs:
+        raise ValueError("呢個位置搵唔到影片。請確認光碟已放入並讀取到，"
+                         "或者揀 VIDEO_TS / MPEGAV / BDMV 資料夾。")
+    return jobs
+
+# ---------------------------------------------------------------- 轉換
+HW_ENCODERS = {  # (h264, hevc) 硬件編碼器
+    "nvenc":        ("h264_nvenc", "hevc_nvenc"),
+    "qsv":          ("h264_qsv", "hevc_qsv"),
+    "amf":          ("h264_amf", "hevc_amf"),
+    "videotoolbox": ("h264_videotoolbox", "hevc_videotoolbox"),
+}
+
+def hw_candidates(mode: str) -> list[str]:
+    if mode == "cpu":
+        return []
+    if mode in HW_ENCODERS:
+        return [mode]
+    system = platform.system()
+    if system == "Darwin":
+        order = ["videotoolbox"]
+    elif system == "Windows":
+        order = ["nvenc", "qsv", "amf"]
+    else:
+        order = ["nvenc", "qsv"]
+    enc = available_encoders()
+    return [m for m in order if HW_ENCODERS[m][0] in enc]
+
+def _is_interlaced(job: Job) -> bool:
+    for s in job.streams:
+        if s.get("codec_type") == "video":
+            return (s.get("field_order") or "progressive") not in (
+                "progressive", "unknown", "")
+    return False
+
+def _video_filter(job: Job, max_width: int | None = None,
+                  smooth: bool = True, pro: "ProOptions | None" = None) -> str:
+    """流暢優先 + 專業畫面處理：
+    - 交錯畫面用 bwdif 逐場還原，25i→50p、29.97i→59.94p，唔掉幀。
+    - 逐行畫面原幀率直出；還原正確畫面比例。
+    - 專業選項：去黑邊、降噪、銳化、色彩、旋轉、縮放、幀率、HDR 轉 SDR。"""
+    pro = pro or ProOptions()
+    if smooth and _is_interlaced(job):
+        parts = ["bwdif=mode=send_field:parity=auto"]
+    else:
+        parts = ["bwdif=mode=send_frame:parity=auto:deint=interlaced"]
+    # HDR (UHD Blu-ray) 轉 SDR，普通電視都唔會灰濛濛
+    v = next((x for x in job.streams if x.get("codec_type") == "video"), {})
+    if v.get("color_transfer") in ("smpte2084", "arib-std-b67"):
+        parts.append("zscale=t=linear:npl=100,format=gbrpf32le,"
+                     "zscale=p=bt709,tonemap=tonemap=hable:desat=0,"
+                     "zscale=t=bt709:m=bt709:r=tv")
+    crop = pro.crop_value if pro.crop == "auto" else (
+        pro.crop if re.fullmatch(r"\d+:\d+:\d+:\d+", pro.crop or "") else "")
+    if crop:
+        parts.append(f"crop={crop}")
+    if pro.denoise == "light":
+        parts.append("hqdn3d=3:2:4:3")
+    elif pro.denoise == "strong":
+        parts.append("nlmeans=s=6:p=7:r=15")
+    parts.append("scale=w='trunc(iw*max(sar\\,1)/2)*2':h='trunc(ih/2)*2',setsar=1")
+    if max_width:
+        parts.append(f"scale=w='min({max_width},iw)':h=-2")
+    if pro.max_height:
+        parts.append(f"scale=w=-2:h='min({pro.max_height},ih)'")
+    if pro.rotate == 90:
+        parts.append("transpose=1")
+    elif pro.rotate == 180:
+        parts.append("hflip,vflip")
+    elif pro.rotate == 270:
+        parts.append("transpose=2")
+    if pro.brightness or pro.contrast != 1.0 or pro.saturation != 1.0:
+        parts.append(f"eq=brightness={pro.brightness}:contrast={pro.contrast}"
+                     f":saturation={pro.saturation}")
+    if pro.sharpen:
+        parts.append("unsharp=5:5:0.8:5:5:0.0")
+    if pro.fps:
+        parts.append(f"fps={pro.fps}")
+    parts.append("format=yuv420p")
+    return ",".join(parts)
+
+@dataclass
+class ProOptions:
+    """專業設定：全部有預設值，唔開都唔影響一鍵轉換。"""
+    quality: int | None = None        # CRF，細=畫質高檔案大；None=預設
+    speed: str = "medium"             # ultrafast..veryslow
+    target_size_mb: float = 0.0       # >0 就兩遍編碼瞄準檔案大小
+    crop: str = "none"                # none / auto（去黑邊）/ W:H:X:Y
+    crop_value: str = ""              # auto 偵測結果（內部用）
+    denoise: str = "none"             # none / light / strong
+    sharpen: bool = False
+    brightness: float = 0.0           # -0.5..0.5
+    contrast: float = 1.0             # 0.5..1.5
+    saturation: float = 1.0           # 0..2
+    rotate: int = 0                   # 0/90/180/270
+    max_height: int = 0               # 0=原解析度；720/1080 等
+    fps: float = 0.0                  # 0=保留原幀率（流暢）
+    loudnorm: bool = False            # EBU R128 音量正規化
+    audio_gain_db: float = 0.0
+    downmix: str = "original"         # original / stereo / mono
+    audio_delay_ms: int = 0           # 正=聲音延後，負=提早
+    split_chapters: bool = False      # 按章節分割成多個檔
+    preview_seconds: float = 0.0      # >0 只轉中段預覽片段
+    tolerant_read: bool = True        # 花碟容錯讀取
+    verify: bool = False              # 完成後全片解碼驗證 + SHA-256 報告
+    thumbnail: bool = False           # 抽封面圖 .jpg
+    meta_title: str = ""
+    meta_year: str = ""
+    meta_genre: str = ""
+    filename_template: str = "{title}"  # 可用 {title} {preset} {date}
+
+def detect_crop(job: Job) -> str:
+    """抽中段畫面偵測黑邊，回傳 crop=W:H:X:Y 或空字串。"""
+    if not FFMPEG or not job.inputs:
+        return ""
+    seek = max(job.duration / 3, 0)
+    cmd = [FFMPEG, "-hide_banner", "-ss", str(seek), "-i", str(job.inputs[0]),
+           "-frames:v", "60", "-vf", "cropdetect=limit=24:round=2:reset=0",
+           "-f", "null", "-"]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        found = re.findall(r"crop=([0-9]+:[0-9]+:[0-9]+:[0-9]+)", r.stderr)
+        return found[-1] if found else ""
+    except Exception:
+        return ""
+
+def build_command(job: Job, preset: str, out: Path, hw: str | None,
+                  concat_list: Path | None, smooth: bool = True,
+                  pro: ProOptions | None = None, pass_no: int = 0,
+                  passlog: str = "") -> tuple[list[str], list[str]]:
+    """回傳 (ffmpeg 指令, 警告清單)。所有編碼決定喺呢度自動做。"""
+    require_ffmpeg()
+    pro = pro or ProOptions()
+    warnings: list[str] = []
+    cmd = [FFMPEG, "-hide_banner", "-y", "-progress", "pipe:1", "-nostats",
+           "-fflags", "+genpts"]  # 修復光碟時間戳，防窒同音畫唔同步
+    if pro.tolerant_read:        # 花碟容錯：跳過損壞幀，唔好成條片停低
+        cmd += ["-err_detect", "ignore_err", "-fflags", "+discardcorrupt"]
+    if concat_list:
+        cmd += ["-f", "concat", "-safe", "0", "-i", str(concat_list)]
+    else:
+        cmd += ["-i", str(job.inputs[0])]
+    if job.start:
+        cmd += ["-ss", str(job.start)]
+    if job.end > job.start:
+        cmd += ["-t", str(job.end - job.start)]
+
+    audios = job.chosen_audio()
+    subs = job.chosen_subs()
+    text_subs = [x for x in subs if x.get("codec_name") in TEXT_SUB_CODECS]
+    bitmap_subs = [x for x in subs if x.get("codec_name") in BITMAP_SUB_CODECS]
+    # MP4 放唔到 DVD 圖像字幕：auto/burn 模式將第一條揀咗嘅圖像字幕燒入畫面，
+    # 其餘文字字幕照樣保留做可選軌；MKV 就全部保留做可選軌。
+    burn_sub = None
+    if preset in ("universal", "hevc", "compatible") and bitmap_subs \
+            and job.subtitle_mode in ("auto", "burn"):
+        burn_sub = bitmap_subs[0]
+        warnings.append("DVD 圖像字幕已燒入畫面（MP4 唔支援可選圖像字幕）；"
+                        "想保留可開關字幕請揀 MKV 預設。")
+    elif preset in ("universal", "hevc", "compatible") and bitmap_subs:
+        warnings.append(f"{len(bitmap_subs)} 條圖像字幕按你嘅選擇冇放入 MP4。")
+
+    def target_video_kbps() -> int:
+        dur = job.effective_duration or job.duration or 1
+        audio_kbps = 192 * max(len(audios), 1) if preset != "audio" else 0
+        total_kbps = pro.target_size_mb * 8192 / dur
+        return max(int(total_kbps - audio_kbps - 32), 100)
+
+    def video_codec(kind: str) -> list[str]:
+        """kind: h264 / hevc / av1，自動揀硬件或軟件編碼器，套用專業品質設定。"""
+        if hw and kind in ("h264", "hevc") and not pro.target_size_mb:
+            enc = HW_ENCODERS[hw][0 if kind == "h264" else 1]
+            if enc in available_encoders():
+                q = str(pro.quality or 19)
+                if hw == "nvenc":
+                    return ["-c:v", enc, "-preset", "p5", "-cq", q, "-b:v", "0"]
+                if hw == "qsv":
+                    return ["-c:v", enc, "-preset", "medium", "-global_quality", q]
+                if hw == "amf":
+                    return ["-c:v", enc, "-quality", "quality",
+                            "-qp_i", q, "-qp_p", q]
+                return ["-c:v", enc, "-q:v", "65"]  # videotoolbox
+        speed = pro.speed if pro.speed in (
+            "ultrafast", "superfast", "veryfast", "faster", "fast",
+            "medium", "slow", "slower", "veryslow") else "medium"
+        if kind == "h264":
+            enc = pick_encoder("libx264", "libopenh264", "h264")
+            if not enc:
+                return []
+            if pro.target_size_mb:
+                return ["-c:v", enc, "-preset", speed,
+                        "-b:v", f"{target_video_kbps()}k"]
+            return ["-c:v", enc, "-preset", speed,
+                    "-crf", str(pro.quality or 18)]
+        if kind == "hevc":
+            enc = pick_encoder("libx265", "hevc")
+            if not enc:
+                return []
+            if pro.target_size_mb:
+                return ["-c:v", enc, "-preset", speed,
+                        "-b:v", f"{target_video_kbps()}k", "-tag:v", "hvc1"]
+            return ["-c:v", enc, "-preset", speed,
+                    "-crf", str(pro.quality or 20), "-tag:v", "hvc1"]
+        enc = pick_encoder("libsvtav1", "libaom-av1", "av1")
+        if enc == "libsvtav1":
+            svt_speed = {"ultrafast": "10", "veryfast": "8", "fast": "7",
+                         "medium": "6", "slow": "4", "veryslow": "2"}.get(speed, "6")
+            return ["-c:v", enc, "-preset", svt_speed,
+                    "-crf", str(pro.quality or 28)]
+        return ["-c:v", enc, "-crf", str(pro.quality or 30), "-b:v", "0"] if enc else []
+
+    def vf_args(max_width=None):
+        """一般用 -vf；燒字幕就用 filter_complex 疊加。"""
+        vf = _video_filter(job, max_width, smooth, pro)
+        if burn_sub is None:
+            return ["-map", "0:v:0", "-vf", vf]
+        v = next((x for x in job.streams if x.get("codec_type") == "video"), {})
+        w, h = int(v.get("width") or 720), int(v.get("height") or 576)
+        try:
+            num, den = (v.get("sample_aspect_ratio") or "1:1").split(":")
+            sar = int(num) / max(int(den), 1)
+        except Exception:
+            sar = 1.0
+        ow = max(2, int(w * max(sar, 1)) // 2 * 2)
+        if max_width:
+            ow = min(ow, max_width); h = int(h * ow / max(w * max(sar, 1), 1)) // 2 * 2
+        base = vf.replace(",format=yuv420p", "")
+        fc = (f"[0:v:0]{base}[v];[0:{burn_sub['index']}]scale={ow}:{h}[s];"
+              f"[v][s]overlay=0:0,format=yuv420p[vout]")
+        return ["-filter_complex", fc, "-map", "[vout]"]
+
+    def audio_maps():
+        return [a for x in audios for a in ("-map", f"0:{x['index']}")]
+
+    def sub_maps():
+        if preset == "av1":       # MKV 保留全部可選字幕
+            return [a for x in subs for a in ("-map", f"0:{x['index']}")]
+        return [a for x in text_subs for a in ("-map", f"0:{x['index']}")]
+
+    if pass_no == 1:   # 兩遍編碼第一遍：分析畫面複雜度，唔出聲唔出字幕
+        kind = "hevc" if preset == "hevc" else "h264"
+        cmd += vf_args(1280 if preset == "compatible" else None)
+        cmd += video_codec(kind)
+        cmd += ["-pass", "1", "-passlogfile", passlog, "-an", "-sn",
+                "-f", "null", os.devnull]
+        return cmd, warnings
+    if preset == "archive":
+        cmd += ["-map", "0:v:0"] + audio_maps()
+        cmd += [a for x in subs for a in ("-map", f"0:{x['index']}")]
+        cmd += ["-c", "copy"]
+    elif preset == "audio":
+        if not audios:
+            raise ValueError("你冇揀任何音軌，無法只抽聲音。")
+        cmd += ["-map", f"0:{audios[0]['index']}", "-c:a",
+                pick_encoder("libmp3lame", "mp3") or "libmp3lame", "-q:a", "2",
+                "-id3v2_version", "3"]
+    elif preset == "universal":
+        cmd += vf_args() + audio_maps() + sub_maps() + video_codec("h264")
+        cmd += ["-profile:v", "high", "-c:a", "aac", "-b:a", "192k"]
+        if text_subs:
+            cmd += ["-c:s", "mov_text"]
+        cmd += ["-movflags", "+faststart"]
+    elif preset == "hevc":
+        cmd += vf_args() + audio_maps() + sub_maps() + video_codec("hevc")
+        cmd += ["-c:a", "aac", "-b:a", "192k"]
+        if text_subs:
+            cmd += ["-c:s", "mov_text"]
+        cmd += ["-movflags", "+faststart"]
+    elif preset == "compatible":
+        cmd += vf_args(1280) + audio_maps() + sub_maps() + video_codec("h264")
+        cmd += ["-profile:v", "main", "-c:a", "aac", "-b:a", "128k", "-ac", "2"]
+        if text_subs:
+            cmd += ["-c:s", "mov_text"]
+        cmd += ["-movflags", "+faststart"]
+    elif preset == "av1":
+        cmd += vf_args() + audio_maps() + sub_maps() + video_codec("av1")
+        cmd += ["-c:a", pick_encoder("libopus", "opus") or "aac", "-b:a", "128k",
+                "-c:s", "copy"]
+    else:
+        raise ValueError(f"未知預設：{preset}")
+
+    if pass_no == 2:
+        cmd += ["-pass", "2", "-passlogfile", passlog]
+    if preset != "archive" and audios:
+        af = ["aresample=async=1000:first_pts=0"]
+        if pro.loudnorm:
+            af.append("loudnorm=I=-16:TP=-1.5:LRA=11")
+        if pro.audio_gain_db:
+            af.append(f"volume={pro.audio_gain_db}dB")
+        if pro.audio_delay_ms > 0:
+            af.append(f"adelay={pro.audio_delay_ms}:all=1")
+        elif pro.audio_delay_ms < 0:
+            af.append(f"atrim=start={-pro.audio_delay_ms/1000},asetpts=PTS-STARTPTS")
+        cmd += ["-af", ",".join(af), "-avoid_negative_ts", "make_zero"]
+        if pro.downmix == "stereo":
+            cmd += ["-ac", "2"]
+        elif pro.downmix == "mono":
+            cmd += ["-ac", "1"]
+    # 第一條揀咗嘅音軌/字幕設為預設，播放器自動播啱嗰條
+    if audios and preset != "audio":
+        cmd += ["-disposition:a:0", "default"]
+        for i in range(1, len(audios)):
+            cmd += [f"-disposition:a:{i}", "0"]
+    kept_subs = subs if preset in ("archive", "av1") else text_subs
+    if kept_subs:
+        cmd += ["-disposition:s:0", "default"]
+        for i in range(1, len(kept_subs)):
+            cmd += [f"-disposition:s:{i}", "0"]
+    cmd += ["-metadata", f"title={pro.meta_title or job.label}"]
+    if pro.meta_year:
+        cmd += ["-metadata", f"date={pro.meta_year}"]
+    if pro.meta_genre:
+        cmd += ["-metadata", f"genre={pro.meta_genre}"]
+    cmd += ["-metadata", "comment=Converted with DiscToVideo", str(out)]
+    return cmd, warnings
+
+def unique_path(path: Path) -> Path:
+    if not path.exists():
+        return path
+    for i in range(2, 1000):
+        cand = path.with_name(f"{path.stem} ({i}){path.suffix}")
+        if not cand.exists():
+            return cand
+    return path
+
+def friendly_error(log_tail: str) -> str:
+    low = log_tail.lower()
+    if any(k in low for k in ("invalid data", "could not find codec parameters",
+                              "moov atom not found")):
+        return ("讀唔到呢隻碟嘅內容。可能係加密商業光碟、碟面損壞，"
+                "或者未揀啱資料夾。本程式只處理未加密、你有權轉換嘅光碟。")
+    if "no space left" in low:
+        return "儲存空間不足，請清理空間或者揀另一個輸出位置再試。"
+    if "permission denied" in low:
+        return "冇權限寫入輸出位置，請揀另一個資料夾。"
+    return "轉換失敗，詳情見紀錄檔。"
+
+@dataclass
+class Result:
+    job: Job
+    output: Path | None
+    ok: bool
+    message: str
+    warnings: list[str] = field(default_factory=list)
+
+def _post_process(job: Job, preset: str, out: Path, pro: ProOptions,
+                  warnings: list[str]) -> None:
+    """專業收尾：封面圖、全片解碼驗證、SHA-256 報告。"""
+    import hashlib
+    dur = float((probe_file(out).get("format") or {}).get("duration") or 0)
+    if pro.thumbnail and preset != "audio" and FFMPEG:
+        thumb = out.with_suffix(".jpg")
+        r = subprocess.run([FFMPEG, "-hide_banner", "-y",
+                            "-ss", str(max(dur * 0.1, 0)), "-i", str(out),
+                            "-frames:v", "1", "-vf", "scale=640:-2",
+                            str(thumb)], capture_output=True, timeout=120)
+        if r.returncode == 0 and thumb.exists():
+            warnings.append(f"封面圖：{thumb.name}")
+    if pro.verify and FFMPEG:
+        r = subprocess.run([FFMPEG, "-v", "error", "-i", str(out),
+                            "-f", "null", "-"], capture_output=True,
+                           text=True, timeout=3600)
+        h = hashlib.sha256()
+        with open(out, "rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                h.update(chunk)
+        report = {"file": out.name, "size_bytes": out.stat().st_size,
+                  "duration_seconds": dur, "sha256": h.hexdigest(),
+                  "decode_ok": r.returncode == 0 and not r.stderr.strip(),
+                  "decode_errors": r.stderr.strip()[:2000],
+                  "preset": preset, "source": job.label}
+        out.with_suffix(out.suffix + ".report.json").write_text(
+            json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        warnings.append("全片解碼驗證" + ("通過" if report["decode_ok"] else "發現錯誤")
+                        + f"，報告：{out.name}.report.json")
+
+def convert(job: Job, preset: str, out_dir: Path, hw_mode: str = "auto",
+            progress=None, cancel: threading.Event | None = None,
+            smooth: bool = True, pro: ProOptions | None = None,
+            _burn_retried: bool = False) -> Result:
+    """轉換一個標題；硬件編碼失敗自動改 CPU，燒字幕失敗自動唔燒重試。"""
+    pro = pro or ProOptions()
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    # 按章節分割：逐章轉成獨立檔案
+    if pro.split_chapters and len(job.chapters) > 1 and not job.start:
+        sub_pro = ProOptions(**{**pro.__dict__, "split_chapters": False})
+        results = []
+        for i, ch in enumerate(job.chapters, 1):
+            import copy as _copy
+            sub = _copy.copy(job)
+            sub.start = float(ch.get("start_time") or 0)
+            sub.end = float(ch.get("end_time") or 0)
+            title = (ch.get("tags") or {}).get("title") or f"第{i:02d}章"
+            sub.label = f"{job.label}_{i:02d}_{sanitize(title)}"
+            results.append(convert(sub, preset, out_dir, hw_mode, progress,
+                                   cancel, smooth, sub_pro))
+            if cancel and cancel.is_set():
+                break
+        ok = sum(r.ok for r in results)
+        return Result(job, results[0].output if results else None,
+                      ok == len(results) and ok > 0,
+                      f"按章節分割完成 {ok}/{len(results)} 個檔案",
+                      [w for r in results for w in r.warnings])
+
+    # 預覽片段：只轉中段
+    if pro.preview_seconds and job.duration > pro.preview_seconds and not job.start:
+        import copy as _copy
+        sub = _copy.copy(job)
+        sub.start = max(job.duration / 2 - pro.preview_seconds / 2, 0)
+        sub.end = sub.start + pro.preview_seconds
+        sub.label = f"{job.label}_預覽"
+        sub_pro = ProOptions(**{**pro.__dict__, "preview_seconds": 0})
+        return convert(sub, preset, out_dir, hw_mode, progress, cancel,
+                       smooth, sub_pro)
+
+    if pro.crop == "auto" and not pro.crop_value:
+        pro.crop_value = detect_crop(job)
+
+    ext = PRESETS[preset][1]
+    import datetime as _dt
+    name = pro.filename_template.format(
+        title=sanitize(job.label), preset=preset,
+        date=_dt.date.today().isoformat())
+    out = unique_path(out_dir / f"{sanitize(name)}{ext}")
+
+    need = job.size if preset == "archive" else max(job.size // 2, 50 * 1024 * 1024)
+    if pro.target_size_mb:
+        need = int(pro.target_size_mb * 1024 * 1024 * 1.2)
+    free = shutil.disk_usage(out_dir).free
+    if free < need:
+        return Result(job, None, False,
+                      f"輸出位置只剩 {fmt_size(free)}，估計需要約 {fmt_size(need)}。")
+
+    concat_list = None
+    if len(job.inputs) > 1:
+        tmp = tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False,
+                                          encoding="utf-8")
+        for p in job.inputs:
+            tmp.write("file '%s'\n" % str(p.resolve()).replace("'", "'\\''"))
+        tmp.close()
+        concat_list = Path(tmp.name)
+
+    two_pass = bool(pro.target_size_mb) and preset in (
+        "universal", "hevc", "compatible")
+    attempts: list[str | None] = []
+    if preset not in ("archive", "audio", "av1") and not two_pass:
+        attempts += hw_candidates(hw_mode)[:1]
+    attempts.append(None)
+
+    warnings: list[str] = []
+    last_log = ""
+    eff_dur = job.effective_duration or job.duration
+    try:
+        for attempt, hw in enumerate(attempts):
+            if cancel and cancel.is_set():
+                return Result(job, None, False, "已取消。")
+            passes = [1, 2] if two_pass else [0]
+            passlog = str(out.with_suffix(".passlog"))
+            rc = 1
+            for pi, pass_no in enumerate(passes):
+                cmd, warnings = build_command(job, preset, out, hw,
+                                              concat_list, smooth, pro,
+                                              pass_no, passlog)
+                if progress:
+                    label = {0: "", 1: "（第一遍分析）", 2: "（第二遍編碼）"}[pass_no]
+                    progress(pi / len(passes),
+                             f"開始轉換 {job.label}{label}"
+                             + (f"（硬件加速 {hw}）" if hw else "（CPU 編碼）"))
+                log_path = out.with_suffix(out.suffix + ".log")
+                started = time.time()
+                with open(log_path, "w", encoding="utf-8", errors="ignore") as logf:
+                    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
+                                            stderr=logf, text=True,
+                                            encoding="utf-8", errors="ignore")
+                    assert proc.stdout is not None
+                    for line in proc.stdout:
+                        if cancel and cancel.is_set():
+                            proc.terminate()
+                            break
+                        if line.startswith("out_time_ms=") and eff_dur and progress:
+                            try:
+                                done = int(line.split("=", 1)[1]) / 1_000_000
+                                frac = (pi + min(done / eff_dur, 0.999)) / len(passes)
+                                elapsed = time.time() - started
+                                eta = elapsed / max(frac, 0.01) - elapsed if frac > 0.01 else 0
+                                progress(frac, f"{job.label}  {frac*100:.0f}%"
+                                               + (f"，約剩 {fmt_duration(eta)}" if eta else ""))
+                            except ValueError:
+                                pass
+                    proc.wait()
+                rc = proc.returncode
+                last_log = log_path.read_text(encoding="utf-8", errors="ignore")[-4000:]
+                if cancel and cancel.is_set():
+                    out.unlink(missing_ok=True)
+                    return Result(job, None, False, "已取消。", warnings)
+                if rc != 0:
+                    break
+            for junk in Path(out_dir).glob(out.name + ".passlog*"):
+                junk.unlink(missing_ok=True)
+            Path(passlog + "-0.log").unlink(missing_ok=True)
+            Path(passlog + "-0.log.mbtree").unlink(missing_ok=True)
+
+            if rc == 0 and out.exists() and out.stat().st_size > 0:
+                info = probe_file(out)
+                dur = float((info.get("format") or {}).get("duration") or 0)
+                if dur <= 0:
+                    warnings.append("輸出檔驗證唔到時長，請播放檢查。")
+                log_path.unlink(missing_ok=True)
+                _post_process(job, preset, out, pro, warnings)
+                if progress:
+                    progress(1.0, f"完成 {out.name}")
+                return Result(job, out, True,
+                              f"{out.name}（{fmt_size(out.stat().st_size)}"
+                              f"{'，' + fmt_duration(dur) if dur else ''}）", warnings)
+            out.unlink(missing_ok=True)
+            if attempt < len(attempts) - 1 and progress:
+                progress(0.0, "硬件編碼唔成功，自動改用 CPU 重試…")
+        if (not _burn_retried and preset in ("universal", "hevc", "compatible")
+                and job.subtitle_mode in ("auto", "burn")
+                and any(x.get("codec_name") in BITMAP_SUB_CODECS
+                        for x in job.chosen_subs())):
+            job.subtitle_mode = "keep"
+            r = convert(job, preset, out_dir, hw_mode, progress, cancel,
+                        smooth, pro, _burn_retried=True)
+            r.warnings.insert(0, "字幕燒入唔成功，已自動改為唔燒字幕完成轉換；"
+                                  "想保留字幕請揀 MKV 預設。")
+            return r
+        return Result(job, None, False, friendly_error(last_log), warnings)
+    finally:
+        if concat_list:
+            concat_list.unlink(missing_ok=True)
+
+
+def _parse_track_choice(spec: str | None, tracks: list[dict]) -> set[int] | None:
+    """'all'/None=全部；'none'=唔要；'1,3'=揀第 1、3 條。"""
+    if spec is None or spec.lower() == "all":
+        return None
+    if spec.lower() == "none":
+        return set()
+    chosen = set()
+    for part in spec.split(","):
+        n = int(part.strip())
+        if not 1 <= n <= len(tracks):
+            raise ValueError(f"軌道編號 {n} 超出範圍（共 {len(tracks)} 條）。")
+        chosen.add(tracks[n - 1]["index"])
+    return chosen
+
+def apply_track_choices(jobs: list[Job], args) -> None:
+    for j in jobs:
+        j.selected_audio = _parse_track_choice(getattr(args, "audio", None),
+                                               j.audio_tracks())
+        j.selected_subs = _parse_track_choice(getattr(args, "subtitle", None),
+                                              j.subtitle_tracks())
+        j.subtitle_mode = getattr(args, "subtitle_mode", "auto")
+
+# ---------------------------------------------------------------- CLI
+def run_cli(args) -> int:
+    try:
+        require_ffmpeg()
+        jobs = discover(Path(args.source))
+    except Exception as e:
+        print(f"錯誤：{e}", file=sys.stderr)
+        return 2
+    print(f"偵測到 {len(jobs)} 個標題：")
+    for i, j in enumerate(jobs, 1):
+        print(f"  {i}. {j.label}  [{j.summary}]  來源 {fmt_size(j.size)}")
+        for n, t in enumerate(j.audio_tracks(), 1):
+            print(f"       {track_label(t, n)}")
+        for n, t in enumerate(j.subtitle_tracks(), 1):
+            print(f"       {track_label(t, n)}")
+    apply_track_choices(jobs, args)
+    if getattr(args, "min_minutes", 0):
+        jobs = [j for j in jobs if j.duration >= args.min_minutes * 60] or jobs
+    if getattr(args, "main_only", False) and jobs:
+        jobs = [max(jobs, key=lambda j: j.duration)]
+        print(f"只轉主片（最長標題）：{jobs[0].label}")
+    if args.list:
+        return 0
+    out_dir = Path(args.output).expanduser() if args.output else Path.home() / "Videos" / "DiscToVideo"
+    print(f"預設：{PRESETS[args.preset][0]} → {out_dir}")
+    if not args.yes and sys.stdin.isatty():
+        if input("開始轉換？[Enter]=開始，n=取消 ").strip().lower() == "n":
+            return 0
+    ok = 0
+    for job in jobs:
+        def prog(frac, msg):
+            print(f"\r{msg:<70}", end="", flush=True)
+            if frac >= 1.0:
+                print()
+        r = convert(job, args.preset, out_dir, args.hw, prog, smooth=not args.no_smooth, pro=pro_from_args(args))
+        for w in r.warnings:
+            print(f"  注意：{w}")
+        print(("  ✓ " if r.ok else "  ✗ ") + r.message)
+        ok += r.ok
+    print(f"完成 {ok}/{len(jobs)}。")
+    if getattr(args, "eject", False) and ok:
+        eject_disc()
+    return 0 if ok == len(jobs) else 1
+
+def eject_disc() -> None:
+    try:
+        if platform.system() == "Darwin":
+            subprocess.Popen(["drutil", "eject"])
+        elif platform.system() == "Windows":
+            subprocess.Popen(["powershell", "-Command",
+                              "(New-Object -ComObject Shell.Application).Namespace(17).Items() | "
+                              "Where-Object {$_.Type -eq 'CD Drive'} | ForEach-Object {$_.InvokeVerb('Eject')}"])
+        else:
+            subprocess.Popen(["eject"])
+    except Exception:
+        pass
+
+def pro_from_args(args) -> ProOptions:
+    return ProOptions(
+        quality=args.quality, speed=args.speed,
+        target_size_mb=args.target_size, crop=args.crop,
+        denoise=args.denoise, sharpen=args.sharpen,
+        brightness=args.brightness, contrast=args.contrast,
+        saturation=args.saturation, rotate=args.rotate,
+        max_height=args.max_height, fps=args.fps,
+        loudnorm=args.loudnorm, audio_gain_db=args.audio_gain,
+        downmix=args.downmix, audio_delay_ms=args.audio_delay,
+        split_chapters=args.split_chapters,
+        preview_seconds=args.preview, verify=args.verify,
+        thumbnail=args.thumbnail, meta_title=args.meta_title or "",
+        meta_year=args.meta_year or "", meta_genre=args.meta_genre or "",
+        filename_template=args.filename_template)
+
+# ---------------------------------------------------------------- GUI
+def run_gui() -> int:
+    import tkinter as tk
+    from tkinter import filedialog, messagebox, ttk
+
+    root = tk.Tk()
+    root.title(APP_NAME)
+    root.geometry("780x780")
+    root.minsize(640, 560)
+    style = ttk.Style()
+    style.configure("Big.TButton", font=("", 16, "bold"), padding=12)
+    style.configure("TLabel", font=("", 11))
+    style.configure("TRadiobutton", font=("", 11))
+
+    state = {"jobs": [], "cancel": threading.Event(), "busy": False, "track_vars": {}}
+    cfg = load_config()
+    source_var = tk.StringVar()
+    output_var = tk.StringVar(value=cfg.get("output") or str(Path.home() / "Videos" / "DiscToVideo"))
+    preset_var = tk.StringVar(value=cfg.get("preset") or "universal")
+    hw_var = tk.StringVar(value=cfg.get("hw") or "auto")
+    smooth_var = tk.BooleanVar(value=cfg.get("smooth", True))
+    status_var = tk.StringVar(value="第 1 步：放入光碟，揀光碟機或者 VIDEO_TS 資料夾。")
+
+    frm = ttk.Frame(root, padding=16)
+    frm.pack(fill="both", expand=True)
+    ttk.Label(frm, text="影片光碟 → 影片檔", font=("", 20, "bold")).pack(anchor="w")
+    ttk.Label(frm, text="唔使識編碼：揀來源、揀用途、撳一鍵轉換，其餘交畀程式。",
+              foreground="#555").pack(anchor="w", pady=(0, 12))
+
+    row = ttk.Frame(frm); row.pack(fill="x", pady=4)
+    ttk.Label(row, text="光碟／檔案：", width=12).pack(side="left")
+    ttk.Entry(row, textvariable=source_var).pack(side="left", fill="x", expand=True)
+    ttk.Button(row, text="揀資料夾／光碟機",
+               command=lambda: pick(filedialog.askdirectory)).pack(side="left", padx=4)
+    ttk.Button(row, text="揀檔案",
+               command=lambda: pick(filedialog.askopenfilename)).pack(side="left")
+
+    row = ttk.Frame(frm); row.pack(fill="x", pady=4)
+    ttk.Label(row, text="儲存去：", width=12).pack(side="left")
+    ttk.Entry(row, textvariable=output_var).pack(side="left", fill="x", expand=True)
+    ttk.Button(row, text="揀位置",
+               command=lambda: output_var.set(
+                   filedialog.askdirectory() or output_var.get())).pack(side="left", padx=4)
+
+    ttk.Label(frm, text="偵測到嘅影片（撳住 Ctrl 可揀多個；唔揀就全部轉）：").pack(anchor="w", pady=(10, 2))
+    listbox = tk.Listbox(frm, height=6, selectmode="extended", font=("", 11))
+    listbox.pack(fill="x")
+
+    # 音軌 / 字幕選擇（預設全部剔好，唔理都得）
+    track_frame = ttk.LabelFrame(frm, text="音軌同字幕（預設全部保留，可逐條取消）")
+    track_frame.pack(fill="x", pady=(10, 2))
+    audio_col = ttk.Frame(track_frame); audio_col.pack(side="left", anchor="n", padx=8, pady=4)
+    sub_col = ttk.Frame(track_frame); sub_col.pack(side="left", anchor="n", padx=8, pady=4)
+    ttk.Label(audio_col, text="音軌：", font=("", 11, "bold")).pack(anchor="w")
+    ttk.Label(sub_col, text="字幕：", font=("", 11, "bold")).pack(anchor="w")
+    mode_row = ttk.Frame(track_frame); mode_row.pack(side="right", anchor="n", padx=8, pady=4)
+    ttk.Label(mode_row, text="字幕方式：").pack(anchor="w")
+    sub_mode_var = tk.StringVar(value="自動（推薦）")
+    ttk.Combobox(mode_row, textvariable=sub_mode_var, state="readonly", width=18,
+                 values=["自動（推薦）", "保留可開關字幕", "燒入畫面", "唔要字幕"]).pack(anchor="w")
+    ttk.Label(mode_row, text="DVD 圖像字幕入 MP4\n會自動燒入畫面；\nMKV 保留可開關。",
+              foreground="#555").pack(anchor="w", pady=4)
+
+    ttk.Label(frm, text="你想點用？").pack(anchor="w", pady=(10, 2))
+    for key, (name, _ext, desc) in PRESETS.items():
+        ttk.Radiobutton(frm, text=f"{name} — {desc}",
+                        variable=preset_var, value=key).pack(anchor="w")
+
+    row = ttk.Frame(frm); row.pack(fill="x", pady=(8, 4))
+    ttk.Label(row, text="加速：").pack(side="left")
+    ttk.Combobox(row, textvariable=hw_var, state="readonly", width=22,
+                 values=["auto", "cpu", "nvenc", "qsv", "amf", "videotoolbox"]).pack(side="left")
+    ttk.Label(row, text="（auto 失敗會自動改 CPU，唔使理）", foreground="#555").pack(side="left")
+    ttk.Checkbutton(frm, text="流暢優先（推薦）：交錯畫面還原成雙倍幀率，動作唔窒唔掉幀",
+                    variable=smooth_var).pack(anchor="w", pady=(2, 0))
+
+    bar = ttk.Progressbar(frm, maximum=1.0)
+    bar.pack(fill="x", pady=(10, 4))
+    ttk.Label(frm, textvariable=status_var, wraplength=700).pack(anchor="w")
+
+    row = ttk.Frame(frm); row.pack(fill="x", pady=10)
+    start_btn = ttk.Button(row, text="▶ 一鍵轉換", style="Big.TButton",
+                           command=lambda: start())
+    start_btn.pack(side="left", fill="x", expand=True)
+    ttk.Button(row, text="取消", command=lambda: state["cancel"].set()).pack(side="left", padx=6)
+    ttk.Button(row, text="打開輸出資料夾", command=lambda: open_folder()).pack(side="left")
+    ttk.Button(row, text="⚙ 專業設定…", command=lambda: open_pro()).pack(side="left", padx=6)
+    ttk.Button(row, text="ℹ 關於／支援", command=lambda: about()).pack(side="left")
+
+    def about():
+        engine = FFMPEG or "未安裝（首次使用會自動下載）"
+        if messagebox.askyesno(
+                APP_NAME,
+                f"{APP_NAME} v{VERSION}\n\n"
+                "將 DVD／VCD／Blu-ray（未加密）轉成流暢影片檔，"
+                "音軌字幕可揀，編碼全自動。\n\n"
+                f"轉換引擎：{engine}\n"
+                f"系統：{platform.system()} {platform.machine()}\n\n"
+                "遇到問題？撳「是」匯出診斷報告，傳畀支援人員檢查"
+                "（報告不含你嘅影片內容）。"):
+            path = filedialog.asksaveasfilename(
+                defaultextension=".txt", initialfile="DiscToVideo診斷報告.txt")
+            if path:
+                Path(path).write_text(
+                    f"{APP_NAME} v{VERSION}\n系統: {platform.platform()}\n"
+                    f"Python: {platform.python_version()}\n引擎: {engine}\n"
+                    f"可用編碼器: {', '.join(sorted(available_encoders()))}\n",
+                    encoding="utf-8")
+                messagebox.showinfo(APP_NAME, "診斷報告已儲存。")
+
+    # 專業設定變數（預設值 = 一鍵模式，唔開都得）
+    pro_vars = {
+        "quality": tk.StringVar(value=""), "speed": tk.StringVar(value="medium"),
+        "target_size": tk.StringVar(value=""), "crop": tk.StringVar(value="none"),
+        "denoise": tk.StringVar(value="none"), "sharpen": tk.BooleanVar(value=False),
+        "max_height": tk.StringVar(value=""), "rotate": tk.StringVar(value="0"),
+        "loudnorm": tk.BooleanVar(value=False), "downmix": tk.StringVar(value="original"),
+        "audio_delay": tk.StringVar(value="0"), "split_chapters": tk.BooleanVar(value=False),
+        "preview": tk.StringVar(value=""), "verify": tk.BooleanVar(value=False),
+        "thumbnail": tk.BooleanVar(value=False), "main_only": tk.BooleanVar(value=False),
+        "meta_title": tk.StringVar(value=""), "meta_year": tk.StringVar(value=""),
+        "filename_template": tk.StringVar(value="{title}"),
+        "eject": tk.BooleanVar(value=False),
+    }
+
+    def open_pro():
+        win = tk.Toplevel(root)
+        win.title("專業設定（唔改都得，預設已調好）")
+        win.geometry("560x640")
+        canvas = tk.Canvas(win)
+        scroll = ttk.Scrollbar(win, orient="vertical", command=canvas.yview)
+        body = ttk.Frame(canvas, padding=16)
+        body.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.create_window((0, 0), window=body, anchor="nw")
+        canvas.configure(yscrollcommand=scroll.set)
+        canvas.pack(side="left", fill="both", expand=True)
+        scroll.pack(side="right", fill="y")
+        r = 0
+        def section(text):
+            nonlocal r
+            ttk.Label(body, text=text, font=("", 13, "bold")).grid(
+                row=r, column=0, columnspan=2, sticky="w", pady=(14, 4)); r += 1
+        def entry(label, key, hint=""):
+            nonlocal r
+            ttk.Label(body, text=label).grid(row=r, column=0, sticky="w", pady=2)
+            ttk.Entry(body, textvariable=pro_vars[key], width=24).grid(row=r, column=1, sticky="w")
+            if hint:
+                ttk.Label(body, text=hint, foreground="#555").grid(row=r+1, column=1, sticky="w")
+                r += 1
+            r += 1
+        def combo(label, key, values):
+            nonlocal r
+            ttk.Label(body, text=label).grid(row=r, column=0, sticky="w", pady=2)
+            ttk.Combobox(body, textvariable=pro_vars[key], state="readonly",
+                         values=values, width=22).grid(row=r, column=1, sticky="w")
+            r += 1
+        def check(label, key):
+            nonlocal r
+            ttk.Checkbutton(body, text=label, variable=pro_vars[key]).grid(
+                row=r, column=0, columnspan=2, sticky="w", pady=2); r += 1
+        section("畫質同檔案大小")
+        entry("品質 CRF（留空=預設18）", "quality", "細=畫質高檔案大；16 近無損，23 較細")
+        combo("編碼速度", "speed", ["ultrafast", "veryfast", "fast", "medium", "slow", "veryslow"])
+        entry("目標檔案大小 MB（留空=唔限）", "target_size", "填咗會兩遍編碼瞄準大小")
+        entry("最高解析度高度（留空=原大小）", "max_height", "例如 720 / 1080")
+        section("畫面處理")
+        combo("去黑邊", "crop", ["none", "auto"])
+        combo("降噪", "denoise", ["none", "light", "strong"])
+        check("銳化", "sharpen")
+        combo("旋轉", "rotate", ["0", "90", "180", "270"])
+        section("聲音")
+        check("音量正規化（EBU R128，唔會忽大忽細）", "loudnorm")
+        combo("聲道", "downmix", ["original", "stereo", "mono"])
+        entry("音畫同步微調 ms", "audio_delay", "正數=聲音延後，負數=提早")
+        section("標題同章節")
+        check("只轉主片（跳過選單/預告/花絮）", "main_only")
+        check("按章節分割成多個檔案", "split_chapters")
+        entry("只轉預覽片段秒數（留空=全片）", "preview")
+        section("檔案同驗證")
+        entry("影片標題（元資料）", "meta_title")
+        entry("年份", "meta_year")
+        entry("檔名範本", "filename_template", "可用 {title} {preset} {date}")
+        check("完成後抽封面圖", "thumbnail")
+        check("全片解碼驗證 + SHA-256 報告", "verify")
+        check("完成後彈出光碟", "eject")
+        ttk.Button(body, text="完成", command=win.destroy).grid(
+            row=r+1, column=0, columnspan=2, pady=16)
+
+    def build_pro() -> ProOptions:
+        def num(key, cast, default):
+            try:
+                v = pro_vars[key].get().strip()
+                return cast(v) if v else default
+            except Exception:
+                return default
+        return ProOptions(
+            quality=num("quality", int, None), speed=pro_vars["speed"].get(),
+            target_size_mb=num("target_size", float, 0.0),
+            crop=pro_vars["crop"].get(), denoise=pro_vars["denoise"].get(),
+            sharpen=pro_vars["sharpen"].get(),
+            max_height=num("max_height", int, 0),
+            rotate=int(pro_vars["rotate"].get()),
+            loudnorm=pro_vars["loudnorm"].get(),
+            downmix=pro_vars["downmix"].get(),
+            audio_delay_ms=num("audio_delay", int, 0),
+            split_chapters=pro_vars["split_chapters"].get(),
+            preview_seconds=num("preview", float, 0.0),
+            verify=pro_vars["verify"].get(),
+            thumbnail=pro_vars["thumbnail"].get(),
+            meta_title=pro_vars["meta_title"].get(),
+            meta_year=pro_vars["meta_year"].get(),
+            filename_template=pro_vars["filename_template"].get() or "{title}")
+
+    log = tk.Text(frm, height=6, font=("", 10))
+    log.pack(fill="both", expand=True)
+
+    def say(msg: str):
+        log.insert("end", msg + "\n"); log.see("end")
+
+    def pick(fn):
+        p = fn()
+        if p:
+            source_var.set(p)
+            scan()
+
+    def scan():
+        if not source_var.get().strip():
+            return
+        status_var.set("偵測緊光碟內容…")
+        def work():
+            try:
+                jobs = discover(Path(source_var.get().strip()))
+                state["jobs"] = jobs
+                root.after(0, show_jobs, jobs)
+            except Exception as e:
+                root.after(0, lambda: (status_var.set(str(e)),
+                                       messagebox.showerror(APP_NAME, str(e))))
+        threading.Thread(target=work, daemon=True).start()
+
+    def show_tracks(job):
+        for col in (audio_col, sub_col):
+            for w in col.winfo_children()[1:]:
+                w.destroy()
+        key = id(job)
+        if key not in state["track_vars"]:
+            state["track_vars"][key] = {
+                "audio": [(t["index"], tk.BooleanVar(value=True))
+                          for t in job.audio_tracks()],
+                "subs": [(t["index"], tk.BooleanVar(value=True))
+                         for t in job.subtitle_tracks()],
+            }
+        tv = state["track_vars"][key]
+        if not job.audio_tracks():
+            ttk.Label(audio_col, text="（冇音軌）").pack(anchor="w")
+        for n, (t, (_i, var)) in enumerate(zip(job.audio_tracks(), tv["audio"]), 1):
+            ttk.Checkbutton(audio_col, text=track_label(t, n),
+                            variable=var).pack(anchor="w")
+        if not job.subtitle_tracks():
+            ttk.Label(sub_col, text="（冇字幕）").pack(anchor="w")
+        for n, (t, (_i, var)) in enumerate(zip(job.subtitle_tracks(), tv["subs"]), 1):
+            ttk.Checkbutton(sub_col, text=track_label(t, n),
+                            variable=var).pack(anchor="w")
+
+    def show_jobs(jobs):
+        listbox.delete(0, "end")
+        for j in jobs:
+            listbox.insert("end", f"{j.label}   [{j.summary}]")
+        status_var.set(f"偵測到 {len(jobs)} 個標題。第 2 步：揀音軌字幕同用途，撳「一鍵轉換」。")
+        if jobs:
+            listbox.selection_set(0)
+            show_tracks(jobs[0])
+
+    def on_select(_event=None):
+        sel = listbox.curselection()
+        if sel and state["jobs"]:
+            show_tracks(state["jobs"][sel[0]])
+    listbox.bind("<<ListboxSelect>>", on_select)
+
+    def open_folder():
+        p = Path(output_var.get()); p.mkdir(parents=True, exist_ok=True)
+        if platform.system() == "Windows":
+            os.startfile(p)  # noqa: S606
+        elif platform.system() == "Darwin":
+            subprocess.Popen(["open", str(p)])
+        else:
+            subprocess.Popen(["xdg-open", str(p)])
+
+    def start():
+        if state["busy"]:
+            return
+        if not state["jobs"]:
+            scan()
+            status_var.set("先偵測光碟，偵測完再撳一次「一鍵轉換」。")
+            return
+        sel = listbox.curselection()
+        jobs = [state["jobs"][i] for i in sel] or state["jobs"]
+        if pro_vars["main_only"].get() and jobs:
+            jobs = [max(jobs, key=lambda j: j.duration)]
+        state["cancel"] = threading.Event()
+        state["busy"] = True
+        start_btn.state(["disabled"])
+        mode_map = {"自動（推薦）": "auto", "保留可開關字幕": "keep",
+                    "燒入畫面": "burn", "唔要字幕": "none"}
+        for job in jobs:
+            tv = state["track_vars"].get(id(job))
+            if tv:
+                job.selected_audio = {i for i, v in tv["audio"] if v.get()}
+                job.selected_subs = {i for i, v in tv["subs"] if v.get()}
+            job.subtitle_mode = mode_map[sub_mode_var.get()]
+        preset, out_dir, hw = preset_var.get(), Path(output_var.get()), hw_var.get()
+        smooth = smooth_var.get()
+        save_config({"output": output_var.get(), "preset": preset,
+                     "hw": hw, "smooth": smooth})
+
+        def work():
+            done = 0
+            for job in jobs:
+                def prog(frac, msg):
+                    root.after(0, lambda f=frac, m=msg: (bar.configure(value=f),
+                                                         status_var.set(m)))
+                r = convert(job, preset, out_dir, hw, prog, state["cancel"], smooth, build_pro())
+                done += r.ok
+                root.after(0, say, ("✓ " if r.ok else "✗ ") + r.message)
+                for w in r.warnings:
+                    root.after(0, say, "注意：" + w)
+            root.after(0, finish, done, len(jobs))
+
+        def finish(done, total):
+            state["busy"] = False
+            start_btn.state(["!disabled"])
+            bar.configure(value=1.0 if done == total else 0)
+            status_var.set(f"完成 {done}/{total}。檔案喺：{output_var.get()}")
+            if done:
+                open_folder()
+                if pro_vars["eject"].get():
+                    eject_disc()
+
+        threading.Thread(target=work, daemon=True).start()
+
+    if not FFMPEG or not FFPROBE:
+        if messagebox.askyesno(
+                APP_NAME,
+                "首次使用需要下載轉換引擎（約 30–80 MB，只需一次）。\n"
+                "而家自動下載安裝嗎？"):
+            status_var.set("下載緊轉換引擎，請稍候…")
+            def install():
+                try:
+                    setup_ffmpeg(lambda m: root.after(0, status_var.set, m))
+                    root.after(0, status_var.set,
+                               "引擎安裝完成。第 1 步：放入光碟，揀光碟機。")
+                except Exception as e:
+                    root.after(0, lambda: messagebox.showerror(
+                        APP_NAME, f"自動安裝失敗：{e}\n請跟 README 手動安裝。"))
+            threading.Thread(target=install, daemon=True).start()
+    root.mainloop()
+    return 0
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=APP_NAME)
+    ap.add_argument("source", nargs="?", help="光碟機 / VIDEO_TS / MPEGAV / BDMV / ISO / 影片檔；唔填就開圖形介面")
+    ap.add_argument("--preset", choices=list(PRESETS), default="universal",
+                    help="輸出用途（預設 universal 一鍵通用 MP4）")
+    ap.add_argument("--output", help="輸出資料夾")
+    ap.add_argument("--hw", choices=["auto", "cpu", "nvenc", "qsv", "amf", "videotoolbox"],
+                    default="auto", help="硬件加速（預設 auto，失敗自動改 CPU）")
+    ap.add_argument("--list", action="store_true", help="只偵測同列出標題，唔轉換")
+    ap.add_argument("--audio", metavar="1,2|all|none", default="all",
+                    help="揀音軌（預設 all 全部保留；例如 --audio 1 只留第一條）")
+    ap.add_argument("--subtitle", metavar="1,2|all|none", default="all",
+                    help="揀字幕（預設 all 全部保留）")
+    ap.add_argument("--subtitle-mode", choices=["auto", "keep", "burn", "none"],
+                    default="auto",
+                    help="auto=MP4燒入DVD圖像字幕、MKV保留可選（預設）；keep=只保留可選軌；burn=燒入畫面；none=唔要字幕")
+    ap.add_argument("--no-smooth", action="store_true",
+                    help="關閉流暢優先（預設開：交錯畫面還原成雙倍幀率逐行）")
+    ap.add_argument("--yes", action="store_true", help="唔使確認直接轉換")
+    pro = ap.add_argument_group("專業設定（唔填用預設）")
+    pro.add_argument("--main-only", action="store_true", help="只轉主片（跳過選單/預告/花絮）")
+    pro.add_argument("--min-minutes", type=float, default=0, help="只轉長過指定分鐘嘅標題")
+    pro.add_argument("--quality", type=int, default=None, help="CRF 品質（細=高畫質大檔案，預設18）")
+    pro.add_argument("--speed", default="medium", help="編碼速度 ultrafast..veryslow")
+    pro.add_argument("--target-size", type=float, default=0, metavar="MB", help="目標檔案大小，兩遍編碼")
+    pro.add_argument("--crop", default="none", help="去黑邊：auto 或 W:H:X:Y")
+    pro.add_argument("--denoise", choices=["none", "light", "strong"], default="none", help="降噪")
+    pro.add_argument("--sharpen", action="store_true", help="銳化")
+    pro.add_argument("--brightness", type=float, default=0.0)
+    pro.add_argument("--contrast", type=float, default=1.0)
+    pro.add_argument("--saturation", type=float, default=1.0)
+    pro.add_argument("--rotate", type=int, choices=[0, 90, 180, 270], default=0)
+    pro.add_argument("--max-height", type=int, default=0, help="最高解析度高度，如 720")
+    pro.add_argument("--fps", type=float, default=0, help="指定幀率（預設保留原幀率最流暢）")
+    pro.add_argument("--loudnorm", action="store_true", help="EBU R128 音量正規化")
+    pro.add_argument("--audio-gain", type=float, default=0.0, metavar="dB")
+    pro.add_argument("--downmix", choices=["original", "stereo", "mono"], default="original")
+    pro.add_argument("--audio-delay", type=int, default=0, metavar="ms", help="音畫同步微調")
+    pro.add_argument("--split-chapters", action="store_true", help="按章節分割")
+    pro.add_argument("--preview", type=float, default=0, metavar="秒", help="只轉中段預覽")
+    pro.add_argument("--verify", action="store_true", help="全片解碼驗證+SHA-256報告")
+    pro.add_argument("--thumbnail", action="store_true", help="抽封面圖")
+    pro.add_argument("--meta-title", default="")
+    pro.add_argument("--meta-year", default="")
+    pro.add_argument("--meta-genre", default="")
+    pro.add_argument("--filename-template", default="{title}", help="可用 {title} {preset} {date}")
+    pro.add_argument("--eject", action="store_true", help="完成後彈出光碟")
+    ap.add_argument("--setup-ffmpeg", action="store_true",
+                    help="自動下載安裝 FFmpeg 引擎（首次使用）")
+    ap.add_argument("--version", action="version", version=f"{APP_NAME} {VERSION}")
+    args = ap.parse_args()
+    if args.setup_ffmpeg:
+        try:
+            f, p = setup_ffmpeg(print)
+            print(f"引擎安裝完成：{f}")
+            return 0
+        except Exception as e:
+            print(f"安裝失敗：{e}", file=sys.stderr)
+            return 2
+    return run_cli(args) if args.source else run_gui()
+
+if __name__ == "__main__":
+    raise SystemExit(main())

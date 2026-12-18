@@ -1,10 +1,7 @@
 @echo off
-rem Build Disc2Video.exe on Windows - end users need NO Python.
-cd /d "%~dp0.."
-py -3 -m venv .build-venv || python -m venv .build-venv
-.build-venv\Scripts\pip install --upgrade pip pyinstaller pillow rapidocr-onnxruntime
-.build-venv\Scripts\python packaging\make_icons.py
-.build-venv\Scripts\python packaging\fetch_codecs.py
-.build-venv\Scripts\pyinstaller --clean --noconfirm packaging\Disc2Video.spec
-echo Done: dist\Disc2Video.exe
-echo Note: unsigned exe may show SmartScreen - click "More info" then "Run anyway".
+chcp 65001 >nul
+rem 喺 Windows 執行：產生 dist\DiscToVideo.exe，再用 Inno Setup 開 installer.iss 做安裝檔
+python -m pip install --upgrade pyinstaller pillow
+python -m PyInstaller packaging\DiscToVideo.spec --noconfirm
+echo 完成：dist\DiscToVideo.exe
+pause
