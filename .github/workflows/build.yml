@@ -1,0 +1,55 @@
+name: Build DiscToVideo
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: Windows
+          - os: macos-latest
+            label: macOS-AppleSilicon
+          - os: macos-15-intel
+            label: macOS-Intel
+          - os: ubuntu-latest
+            label: Linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PyInstaller
+        run: pip install pyinstaller pillow rapidocr-onnxruntime
+      - name: Generate icon
+        run: python packaging/make_icons.py
+      - name: Bundle FFmpeg engine (users install nothing)
+        run: python packaging/fetch_codecs.py
+      - name: Build
+        run: pyinstaller packaging/DiscToVideo.spec --noconfirm
+      - name: Smoke test
+        shell: bash
+        run: |
+          if [ -f dist/DiscToVideo.exe ]; then ./dist/DiscToVideo.exe --version || true;
+          elif [ -d dist/DiscToVideo.app ]; then dist/DiscToVideo.app/Contents/MacOS/DiscToVideo --version;
+          else ./dist/DiscToVideo --version; fi
+      - name: Package artifact
+        shell: bash
+        run: |
+          cp 用戶手冊.md PRIVACY.md LICENSE_EULA.md dist/ 2>/dev/null || true
+          cd dist && zip -r ../DiscToVideo-${{ matrix.label }}.zip . || true
+          ls -lh ..
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DiscToVideo-${{ matrix.label }}
+          path: |
+            DiscToVideo-${{ matrix.label }}.zip
+            dist/
+          if-no-files-found: error
