@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""DiscToVideo v2.0 自動化測試：模擬光碟實測，全部用真 FFmpeg 轉換驗證。
+"""DiscToVideo v2.1 自動化測試：模擬光碟實測，全部用真 FFmpeg 轉換驗證。
 用法：python3 tests/test_disc_to_video.py（約 1-2 分鐘）"""
 import json, subprocess, sys, tempfile
 from pathlib import Path
@@ -158,5 +158,36 @@ r = d.convert(job, "hevc", out, hw_mode="cpu", pro=d.ProOptions(
 report = Path(str(r.output) + ".report.json")
 check("專業設定+驗證報告", r.ok and report.exists()
       and json.loads(report.read_text())["decode_ok"], r.message)
+
+# 11) 雙模式：切換邏輯、普通模式自動預設、狀態保留
+check("模式歸一化", d.normalize_mode("normal") == "normal"
+      and d.normalize_mode("advanced") == "advanced"
+      and d.normalize_mode(None) == "normal"
+      and d.normalize_mode("亂填") == "normal")
+check("普通模式用途卡", len(d.SIMPLE_CARDS) == 5
+      and all(k in d.PRESETS and lbl in d.STRINGS for k, lbl in d.SIMPLE_CARDS),
+      str([k for k, _ in d.SIMPLE_CARDS]))
+job = d.discover(pal)[0]
+job.selected_audio, job.selected_subs, job.subtitle_mode = set(), set(), "none"
+d.apply_simple_defaults([job])
+check("普通模式自動預設", len(job.selected_audio) == 2
+      and len(job.selected_subs) == 2 and job.subtitle_mode == "auto",
+      f"音軌{sorted(job.selected_audio)} 字幕{sorted(job.selected_subs)}")
+before = d.mode_snapshot("normal", "/disc", "whatsapp", "/out", 3)
+after = d.mode_snapshot("advanced", "/disc", "whatsapp", "/out", 3)
+check("切換模式保留狀態", {k: v for k, v in before.items() if k != "mode"}
+      == {k: v for k, v in after.items() if k != "mode"})
+check("拖放路徑解析", d.parse_dropped_paths("{/a b/c.mp4} /d.mp4")
+      == ["/a b/c.mp4", "/d.mp4"] and d.parse_dropped_paths("") == [])
+check("雙模式三語字串", all(
+      all(d.STRINGS[k].get(l) for l in d.LANGS)
+      for k in ("mode_normal", "mode_advanced", "simple_step1",
+                "simple_step2", "simple_step3", "simple_done", "simple_fail")))
+# 普通模式等效轉換：自動預設 + universal + 流暢，唔使任何專業設定
+job = d.discover(pal)[0]
+d.apply_simple_defaults([job])
+r = d.convert(job, "universal", out, hw_mode="cpu", smooth=True, pro=d.ProOptions())
+n, v = frames(r.output)
+check("普通模式一鍵轉換", r.ok and n == 200, f"{n} 幀 {r.message}")
 
 print(f"\n全部 {len(PASS)} 項測試通過 ✓  素材喺 {TMP}")

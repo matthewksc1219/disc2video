@@ -45,7 +45,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 APP_NAME = "DiscToVideo 影片光碟轉檔"
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 
 VIDEO_EXTS = {".vob", ".mpg", ".mpeg", ".dat", ".m2ts", ".mts", ".ts",
               ".mp4", ".mkv", ".mov", ".avi", ".wmv", ".flv", ".webm",
@@ -130,6 +130,33 @@ STRINGS = {
            "en": "Step 1: insert a disc, choose the drive or VIDEO_TS folder."},
  "language": {"zh-Hant": "語言：", "zh-Hans": "语言：", "en": "Language:"},
  "main_feature": {"zh-Hant": "主片", "zh-Hans": "正片", "en": "Main feature"},
+
+ "mode_normal": {"zh-Hant": "普通模式", "zh-Hans": "普通模式", "en": "Simple mode"},
+ "mode_advanced": {"zh-Hant": "進階模式", "zh-Hans": "进阶模式", "en": "Advanced mode"},
+ "mode_hint": {"zh-Hant": "普通模式三步搞掂；進階模式有齊專業功能，隨時切換唔會唔見設定。",
+               "zh-Hans": "普通模式三步搞定；进阶模式有齐专业功能，随时切换不会丢设定。",
+               "en": "Simple mode: three steps. Advanced: all pro features. Switch anytime, nothing is lost."},
+ "simple_step1": {"zh-Hant": "第 1 步：揀你嘅光碟或者影片", "zh-Hans": "第 1 步：选你的光盘或影片", "en": "Step 1: choose your disc or video"},
+ "simple_step2": {"zh-Hant": "第 2 步：你想喺邊度睇？", "zh-Hans": "第 2 步：你想在哪里看？", "en": "Step 2: where will you watch it?"},
+ "simple_step3": {"zh-Hant": "第 3 步：撳開始，等完成就得", "zh-Hans": "第 3 步：按开始，等完成就行", "en": "Step 3: press Start and wait"},
+ "simple_disc": {"zh-Hant": "💿 揀光碟／資料夾", "zh-Hans": "💿 选光盘／文件夹", "en": "💿 Choose disc / folder"},
+ "simple_file": {"zh-Hant": "🎬 揀影片檔", "zh-Hans": "🎬 选影片文件", "en": "🎬 Choose video file"},
+ "simple_drop": {"zh-Hant": "（亦可以將檔案拖入視窗，或者貼上路徑）",
+                 "zh-Hans": "（也可以把文件拖入窗口，或贴上路径）",
+                 "en": "(or drag a file into the window, or paste a path)"},
+ "simple_save": {"zh-Hant": "完成後會儲存去：", "zh-Hans": "完成后会保存到：", "en": "Saved to:"},
+ "simple_auto": {"zh-Hant": "聲音同字幕會自動揀最好，唔使你煩。",
+                 "zh-Hans": "声音和字幕会自动选最好，不用你烦。",
+                 "en": "Audio and subtitles are chosen automatically."},
+ "simple_done": {"zh-Hant": "完成喇！檔案已經儲存好。", "zh-Hans": "完成了！文件已经保存好。", "en": "Done! Your file is saved."},
+ "simple_fail": {"zh-Hant": "今次轉唔到。請檢查光碟有冇花、係咪未加密，再試一次；或者切換進階模式睇詳細原因。",
+                 "zh-Hans": "这次转不了。请检查光盘有没有划伤、是否未加密，再试一次；或切换进阶模式看详细原因。",
+                 "en": "It did not convert this time. Check the disc for scratches and that it is unencrypted, then try again; or switch to Advanced mode for details."},
+ "card_phone": {"zh-Hant": "📱 手機／電腦睇", "zh-Hans": "📱 手机／电脑看", "en": "📱 Phone / computer"},
+ "card_tv": {"zh-Hant": "📺 電視大畫面", "zh-Hans": "📺 电视大画面", "en": "📺 TV big screen"},
+ "card_whatsapp": {"zh-Hant": "💬 WhatsApp 傳畀朋友", "zh-Hans": "💬 WhatsApp 传给朋友", "en": "💬 WhatsApp to friends"},
+ "card_archive": {"zh-Hant": "💾 收藏原版（最大檔案）", "zh-Hans": "💾 收藏原版（最大文件）", "en": "💾 Archive original (largest)"},
+ "card_audio": {"zh-Hant": "🎵 只抽聲音", "zh-Hans": "🎵 只抽声音", "en": "🎵 Audio only"},
  "chapters": {"zh-Hant": "章節", "zh-Hans": "章节", "en": "chapters"},
 }
 PRESET_NAMES = {
@@ -148,6 +175,48 @@ PRESET_NAMES = {
 def tr(key: str, lang: str = "zh-Hant") -> str:
     entry = STRINGS.get(key, {})
     return entry.get(lang) or entry.get("zh-Hant") or key
+
+
+# ---------------------------------------------------------------- 雙模式
+MODES = ("normal", "advanced")
+# 普通模式用途卡：唔顯示編碼術語，一撳揀用途
+SIMPLE_CARDS = [("universal", "card_phone"), ("tv", "card_tv"),
+                ("whatsapp", "card_whatsapp"), ("archive", "card_archive"),
+                ("audio", "card_audio")]
+
+def normalize_mode(value) -> str:
+    """任何輸入都歸一成 normal/advanced；唔識嘅一律普通模式（最易用）。"""
+    return value if value in MODES else "normal"
+
+def apply_simple_defaults(jobs) -> None:
+    """普通模式：音軌字幕全部保留、字幕自動、唔使用戶煩。"""
+    for job in jobs:
+        job.selected_audio = {t["index"] for t in job.audio_tracks()}
+        job.selected_subs = {t["index"] for t in job.subtitle_tracks()}
+        job.subtitle_mode = "auto"
+
+def mode_snapshot(mode, source, preset, output, queue_len) -> dict:
+    """切換模式前後狀態快照，證明來源/預設/佇列唔會唔見。"""
+    return {"mode": normalize_mode(mode), "source": source,
+            "preset": preset, "output": output, "queue_len": queue_len}
+
+def parse_dropped_paths(data: str) -> list[str]:
+    """解析拖放路徑（支援 {含空格路徑} 格式），回傳路徑清單。"""
+    paths, i, data = [], 0, (data or "").strip()
+    while i < len(data):
+        if data[i] == "{":
+            j = data.find("}", i)
+            if j < 0:
+                break
+            paths.append(data[i + 1:j]); i = j + 1
+        elif data[i].isspace():
+            i += 1
+        else:
+            j = i
+            while j < len(data) and not data[j].isspace():
+                j += 1
+            paths.append(data[i:j]); i = j
+    return [p for p in paths if p]
 
 
 # ---------------------------------------------------------------- 工具尋找
@@ -1360,7 +1429,10 @@ def run_gui() -> int:
     root.geometry("780x780")
     root.minsize(640, 560)
     style = ttk.Style()
-    style.configure("Big.TButton", font=("", 16, "bold"), padding=12)
+    style.configure("Big.TButton", font=("", 18, "bold"), padding=14)
+    style.configure("Huge.TButton", font=("", 16, "bold"), padding=16)
+    style.configure("Card.TRadiobutton", font=("", 15, "bold"), padding=10)
+    style.configure("Mode.TButton", font=("", 12, "bold"), padding=8)
     style.configure("TLabel", font=("", 11))
     style.configure("TRadiobutton", font=("", 11))
 
@@ -1380,6 +1452,7 @@ def run_gui() -> int:
     hw_var = tk.StringVar(value=cfg.get("hw") or "auto")
     smooth_var = tk.BooleanVar(value=cfg.get("smooth", True))
     status_var = tk.StringVar(value=T("step1"))
+    mode_var = tk.StringVar(value=normalize_mode(cfg.get("mode")))
 
     frm = ttk.Frame(root, padding=16)
     frm.pack(fill="both", expand=True)
@@ -1388,10 +1461,19 @@ def run_gui() -> int:
     lang_box = ttk.Combobox(top, textvariable=lang_var, state="readonly",
                             values=list(LANGS.values()), width=12)
     lang_box.pack(side="right")
+    mode_btns = {}
+    for mkey in ("advanced", "normal"):
+        b = reg(ttk.Button(top, text=T("mode_" + mkey), style="Mode.TButton",
+                           command=lambda m=mkey: set_mode(m)), "mode_" + mkey)
+        b.pack(side="right", padx=3)
+        mode_btns[mkey] = b
     reg(ttk.Label(top, text=T("language")), "language").pack(side="right", padx=4)
-    reg(ttk.Label(frm, text=T("subtitle"), foreground="#555"), "subtitle").pack(anchor="w", pady=(0, 12))
+    reg(ttk.Label(frm, text=T("subtitle"), foreground="#555"), "subtitle").pack(anchor="w", pady=(0, 4))
+    reg(ttk.Label(frm, text=T("mode_hint"), foreground="#0e7490"), "mode_hint").pack(anchor="w", pady=(0, 8))
+    normal_frame = ttk.Frame(frm)
+    adv_frame = ttk.Frame(frm)
 
-    row = ttk.Frame(frm); row.pack(fill="x", pady=4)
+    row = ttk.Frame(adv_frame); row.pack(fill="x", pady=4)
     reg(ttk.Label(row, text=T("source"), width=12), "source").pack(side="left")
     ttk.Entry(row, textvariable=source_var).pack(side="left", fill="x", expand=True)
     reg(ttk.Button(row, text=T("pick_folder"),
@@ -1399,19 +1481,19 @@ def run_gui() -> int:
     reg(ttk.Button(row, text=T("pick_file"),
                command=lambda: pick(filedialog.askopenfilename)), "pick_file").pack(side="left")
 
-    row = ttk.Frame(frm); row.pack(fill="x", pady=4)
+    row = ttk.Frame(adv_frame); row.pack(fill="x", pady=4)
     reg(ttk.Label(row, text=T("save_to"), width=12), "save_to").pack(side="left")
     ttk.Entry(row, textvariable=output_var).pack(side="left", fill="x", expand=True)
     reg(ttk.Button(row, text=T("pick_place"),
                command=lambda: output_var.set(
                    filedialog.askdirectory() or output_var.get())), "pick_place").pack(side="left", padx=4)
 
-    reg(ttk.Label(frm, text=T("detected")), "detected").pack(anchor="w", pady=(10, 2))
-    listbox = tk.Listbox(frm, height=6, selectmode="extended", font=("", 11))
+    reg(ttk.Label(adv_frame, text=T("detected")), "detected").pack(anchor="w", pady=(10, 2))
+    listbox = tk.Listbox(adv_frame, height=6, selectmode="extended", font=("", 11))
     listbox.pack(fill="x")
 
     # 音軌 / 字幕選擇（預設全部剔好，唔理都得）
-    track_frame = reg(ttk.LabelFrame(frm, text=T("tracks")), "tracks")
+    track_frame = reg(ttk.LabelFrame(adv_frame, text=T("tracks")), "tracks")
     track_frame.pack(fill="x", pady=(10, 2))
     audio_col = ttk.Frame(track_frame); audio_col.pack(side="left", anchor="n", padx=8, pady=4)
     sub_col = ttk.Frame(track_frame); sub_col.pack(side="left", anchor="n", padx=8, pady=4)
@@ -1425,32 +1507,32 @@ def run_gui() -> int:
     ttk.Label(mode_row, text="DVD 圖像字幕入 MP4\n會自動燒入畫面；\nMKV 保留可開關。",
               foreground="#555").pack(anchor="w", pady=4)
 
-    reg(ttk.Label(frm, text=T("use")), "use").pack(anchor="w", pady=(10, 2))
+    reg(ttk.Label(adv_frame, text=T("use")), "use").pack(anchor="w", pady=(10, 2))
     preset_btns = {}
     for key, (name, _ext, desc) in PRESETS.items():
-        btn = ttk.Radiobutton(frm, text=f"{PRESET_NAMES[key][lang]} — {desc}",
+        btn = ttk.Radiobutton(adv_frame, text=f"{PRESET_NAMES[key][lang]} — {desc}",
                               variable=preset_var, value=key)
         btn.pack(anchor="w")
         preset_btns[key] = (btn, desc)
 
-    row = ttk.Frame(frm); row.pack(fill="x", pady=(8, 4))
+    row = ttk.Frame(adv_frame); row.pack(fill="x", pady=(8, 4))
     reg(ttk.Label(row, text=T("accel")), "accel").pack(side="left")
     ttk.Combobox(row, textvariable=hw_var, state="readonly", width=22,
                  values=["auto", "cpu", "nvenc", "qsv", "amf", "videotoolbox"]).pack(side="left")
     reg(ttk.Label(row, text=T("accel_hint"), foreground="#555"), "accel_hint").pack(side="left")
-    reg(ttk.Checkbutton(frm, text=T("smooth"), variable=smooth_var), "smooth").pack(anchor="w", pady=(2, 0))
+    reg(ttk.Checkbutton(adv_frame, text=T("smooth"), variable=smooth_var), "smooth").pack(anchor="w", pady=(2, 0))
     queue_var = tk.StringVar(value="")
     def refresh_queue_label():
         pending = sum(1 for i in state["queue"] if i.status != "done")
         queue_var.set(f"{T('queue')}：{len(state['queue'])} 項（待處理 {pending}）"
                       if state["queue"] else "")
-    ttk.Label(frm, textvariable=queue_var, foreground="#0e7490").pack(anchor="w", pady=(4, 0))
+    ttk.Label(adv_frame, textvariable=queue_var, foreground="#0e7490").pack(anchor="w", pady=(4, 0))
 
-    bar = ttk.Progressbar(frm, maximum=1.0)
+    bar = ttk.Progressbar(adv_frame, maximum=1.0)
     bar.pack(fill="x", pady=(10, 4))
-    ttk.Label(frm, textvariable=status_var, wraplength=700).pack(anchor="w")
+    ttk.Label(adv_frame, textvariable=status_var, wraplength=700).pack(anchor="w")
 
-    row = ttk.Frame(frm); row.pack(fill="x", pady=10)
+    row = ttk.Frame(adv_frame); row.pack(fill="x", pady=10)
     start_btn = reg(ttk.Button(row, text=T("start"), style="Big.TButton",
                                command=lambda: start()), "start")
     start_btn.pack(side="left", fill="x", expand=True)
@@ -1462,6 +1544,78 @@ def run_gui() -> int:
         "open_out").pack(side="left", padx=6)
     reg(ttk.Button(row, text=T("pro"), command=lambda: open_pro()), "pro").pack(side="left")
     reg(ttk.Button(row, text=T("about"), command=lambda: about()), "about").pack(side="left", padx=6)
+
+
+    # ---------------- 普通模式：大字大掣三步搞掂 ----------------
+    reg(ttk.Label(normal_frame, text=T("simple_step1"), font=("", 16, "bold")),
+        "simple_step1").pack(anchor="w", pady=(8, 6))
+    nrow = ttk.Frame(normal_frame); nrow.pack(fill="x")
+    reg(ttk.Button(nrow, text=T("simple_disc"), style="Huge.TButton",
+                   command=lambda: pick(filedialog.askdirectory)),
+        "simple_disc").pack(side="left", fill="x", expand=True, padx=(0, 6))
+    reg(ttk.Button(nrow, text=T("simple_file"), style="Huge.TButton",
+                   command=lambda: pick(filedialog.askopenfilename)),
+        "simple_file").pack(side="left", fill="x", expand=True)
+    reg(ttk.Label(normal_frame, text=T("simple_drop"), foreground="#555"),
+        "simple_drop").pack(anchor="w", pady=(4, 2))
+    ttk.Entry(normal_frame, textvariable=source_var, font=("", 13)).pack(fill="x", pady=2)
+    reg(ttk.Label(normal_frame, text=T("simple_step2"), font=("", 16, "bold")),
+        "simple_step2").pack(anchor="w", pady=(14, 6))
+    card_btns = {}
+    for preset_key, label_key in SIMPLE_CARDS:
+        b = reg(ttk.Radiobutton(normal_frame, text=T(label_key),
+                                style="Card.TRadiobutton",
+                                variable=preset_var, value=preset_key), label_key)
+        b.pack(anchor="w", fill="x", pady=2)
+        card_btns[preset_key] = b
+    reg(ttk.Label(normal_frame, text=T("simple_auto"), foreground="#0e7490"),
+        "simple_auto").pack(anchor="w", pady=(6, 2))
+    srow = ttk.Frame(normal_frame); srow.pack(fill="x", pady=(8, 2))
+    reg(ttk.Label(srow, text=T("simple_save"), font=("", 13)), "simple_save").pack(side="left")
+    ttk.Entry(srow, textvariable=output_var, font=("", 13)).pack(
+        side="left", fill="x", expand=True, padx=4)
+    reg(ttk.Button(srow, text=T("pick_place"),
+                   command=lambda: output_var.set(
+                       filedialog.askdirectory() or output_var.get())),
+        "pick_place").pack(side="left")
+    reg(ttk.Label(normal_frame, text=T("simple_step3"), font=("", 16, "bold")),
+        "simple_step3").pack(anchor="w", pady=(14, 6))
+    bar_normal = ttk.Progressbar(normal_frame, maximum=1.0)
+    bar_normal.pack(fill="x", pady=(0, 4))
+    ttk.Label(normal_frame, textvariable=status_var, wraplength=700,
+              font=("", 13)).pack(anchor="w")
+    start_btn_normal = reg(ttk.Button(normal_frame, text=T("start"),
+                                      style="Big.TButton",
+                                      command=lambda: start()), "start")
+    start_btn_normal.pack(fill="x", pady=10)
+    reg(ttk.Button(normal_frame, text=T("open_out"),
+                   command=lambda: open_folder()), "open_out").pack(fill="x")
+
+    def set_progress(frac):
+        set_progress(frac)
+        bar_normal.configure(value=frac)
+
+    def set_mode(mode):
+        mode = normalize_mode(mode)
+        mode_var.set(mode)
+        normal_frame.pack_forget(); adv_frame.pack_forget()
+        (normal_frame if mode == "normal" else adv_frame).pack(
+            fill="both", expand=True)
+        for mkey, b in mode_btns.items():
+            b.state(["disabled"] if mkey == mode else ["!disabled"])
+        cfg2 = load_config(); cfg2["mode"] = mode; save_config(cfg2)
+
+    # 拖放（有 tkinterdnd2 先啟用，冇就用按鈕/貼路徑，唔假裝）
+    try:
+        from tkinterdnd2 import DND_FILES  # type: ignore
+        root.drop_target_register(DND_FILES)
+        def _on_drop(event):
+            paths = parse_dropped_paths(event.data)
+            if paths:
+                source_var.set(paths[0]); scan()
+        root.dnd_bind("<<Drop>>", _on_drop)
+    except Exception:
+        pass
 
     def switch_lang(_event=None):
         nonlocal lang
@@ -1618,8 +1772,8 @@ def run_gui() -> int:
             meta_year=pro_vars["meta_year"].get(),
             filename_template=pro_vars["filename_template"].get() or "{title}")
 
-    log = tk.Text(frm, height=6, font=("", 10))
-    log.pack(fill="both", expand=True)
+    log = tk.Text(adv_frame, height=6, font=("", 10))
+    log.pack(fill="both", expand=True, pady=(8, 0))
 
     def say(msg: str):
         log.insert("end", msg + "\n"); log.see("end")
@@ -1695,19 +1849,20 @@ def run_gui() -> int:
     def start():
         if state["busy"]:
             return
-        if any(i.status != "done" for i in state["queue"]):
+        simple = mode_var.get() == "normal"
+        if not simple and any(i.status != "done" for i in state["queue"]):
             state["cancel"] = threading.Event()
             state["busy"] = True
-            start_btn.state(["disabled"])
+            start_btn.state(["disabled"]); start_btn_normal.state(["disabled"])
             def qwork():
                 run_queue(state["queue"], QUEUE_FILE,
                           lambda f, m: root.after(0, lambda: (
-                              bar.configure(value=f), status_var.set(m))),
+                              set_progress(f), status_var.set(m))),
                           state["cancel"], build_pro())
                 done = sum(1 for i in state["queue"] if i.status == "done")
                 def qfinish():
                     state["busy"] = False
-                    start_btn.state(["!disabled"])
+                    start_btn.state(["!disabled"]); start_btn_normal.state(["!disabled"])
                     refresh_queue_label()
                     status_var.set(f"佇列完成 {done}/{len(state['queue'])}。")
                     notify_done(APP_NAME, f"批量佇列完成 {done}/{len(state['queue'])}")
@@ -1720,35 +1875,42 @@ def run_gui() -> int:
             scan()
             status_var.set("先偵測光碟，偵測完再撳一次「一鍵轉換」。")
             return
-        sel = listbox.curselection()
+        sel = [] if simple else listbox.curselection()
         jobs = [state["jobs"][i] for i in sel] or state["jobs"]
-        if pro_vars["main_only"].get() and jobs:
+        if simple and jobs:      # 普通模式只轉主片，唔使揀標題
+            jobs = [max(jobs, key=lambda j: j.duration)]
+        if not simple and pro_vars["main_only"].get() and jobs:
             jobs = [max(jobs, key=lambda j: j.duration)]
         state["cancel"] = threading.Event()
         state["busy"] = True
-        start_btn.state(["disabled"])
+        start_btn.state(["disabled"]); start_btn_normal.state(["disabled"])
         mode_map = {"自動（推薦）": "auto", "保留可開關字幕": "keep",
                     "燒入畫面": "burn", "OCR 轉文字字幕": "ocr", "唔要字幕": "none"}
-        for job in jobs:
+        if simple:
+            apply_simple_defaults(jobs)
+        for job in ([] if simple else jobs):
             tv = state["track_vars"].get(id(job))
             if tv:
                 job.selected_audio = {i for i, v in tv["audio"] if v.get()}
                 job.selected_subs = {i for i, v in tv["subs"] if v.get()}
             job.subtitle_mode = mode_map[sub_mode_var.get()]
-        preset, out_dir, hw = preset_var.get(), Path(output_var.get()), hw_var.get()
-        smooth = smooth_var.get()
+        preset, out_dir = preset_var.get(), Path(output_var.get())
+        hw = "auto" if simple else hw_var.get()
+        smooth = True if simple else smooth_var.get()
+        pro = ProOptions() if simple else build_pro()
         cfg2 = load_config()
         cfg2.update({"output": output_var.get(), "preset": preset,
-                     "hw": hw, "smooth": smooth, "lang": lang})
+                     "hw": hw, "smooth": smooth, "lang": lang,
+                     "mode": mode_var.get()})
         save_config(cfg2)
 
         def work():
             done = 0
             for job in jobs:
                 def prog(frac, msg):
-                    root.after(0, lambda f=frac, m=msg: (bar.configure(value=f),
+                    root.after(0, lambda f=frac, m=msg: (set_progress(f),
                                                          status_var.set(m)))
-                r = convert(job, preset, out_dir, hw, prog, state["cancel"], smooth, build_pro())
+                r = convert(job, preset, out_dir, hw, prog, state["cancel"], smooth, pro)
                 done += r.ok
                 root.after(0, say, ("✓ " if r.ok else "✗ ") + r.message)
                 for w in r.warnings:
@@ -1757,9 +1919,12 @@ def run_gui() -> int:
 
         def finish(done, total):
             state["busy"] = False
-            start_btn.state(["!disabled"])
-            bar.configure(value=1.0 if done == total else 0)
-            status_var.set(f"完成 {done}/{total}。檔案喺：{output_var.get()}")
+            start_btn.state(["!disabled"]); start_btn_normal.state(["!disabled"])
+            set_progress(1.0 if done == total else 0)
+            if simple:
+                status_var.set(T("simple_done") if done == total else T("simple_fail"))
+            else:
+                status_var.set(f"完成 {done}/{total}。檔案喺：{output_var.get()}")
             notify_done(APP_NAME, f"轉換完成 {done}/{total}")
             if done:
                 open_folder()
@@ -1768,6 +1933,7 @@ def run_gui() -> int:
 
         threading.Thread(target=work, daemon=True).start()
 
+    set_mode(mode_var.get())
     if not FFMPEG or not FFPROBE:
         if messagebox.askyesno(
                 APP_NAME,
