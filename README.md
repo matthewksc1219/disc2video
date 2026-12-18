@@ -124,3 +124,10 @@ pyinstaller --onefile --windowed --name DiscToVideo disc_to_video.py
 
 ## v2.3 新功能
 片段剪輯、合併模式（章節保留）、靜音偵測同自動剪走、燒入字幕樣式（大字易讀）同時間偏移、GIF/WebP 動圖匯出、音軌分軌同波形圖、光碟插入自動偵測提示。CLI 例：`--clip-start 1:30 --clip-end 2:00`、`--merge`、`--silence-report`、`--remove-silence`、`--sub-style large --sub-offset 0.5`、`--gif`、`--audio-tracks`、`--waveform`。
+
+## v2.4 無障礙同自訂預設
+字體三檔（普通模式預設大字）、高對比、減少動畫、快捷鍵
+（Ctrl+Enter 開始、Esc 取消、Ctrl+M 切換模式、Ctrl+O 揀來源）。
+自訂預設可儲存、匯出分享、匯入；失敗有自動診斷建議；
+剩餘時間平滑估計；批次改名；輸出驗證預設開。
+產品比較見 docs/產品比較.md，發布平台建議見 docs/發布平台建議.md。

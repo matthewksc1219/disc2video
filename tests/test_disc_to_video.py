@@ -390,4 +390,64 @@ check("v2.3 三語字串", all(all(d.STRINGS[k].get(l) for l in d.LANGS) for k i
       f"共 {len(d.STRINGS)} 個字串")
 
 
+# 27) v2.4 無障礙：字體三檔/普通模式大字預設/高對比/減少動畫/快捷鍵/焦點/朗讀
+check("普通模式預設大字", d.normalize_font_scale(None, "normal") == "large"
+      and d.normalize_font_scale(None, "advanced") == "standard"
+      and d.normalize_font_scale("extra") == "extra")
+check("字體大小遞增", d.font_sizes("standard")["body"] < d.font_sizes("large")["body"]
+      < d.font_sizes("extra")["body"]
+      and d.font_sizes("large", "normal")["body"] > d.font_sizes("large", "advanced")["body"])
+check("高對比配色", d.theme_colors(True)["bg"] == "#000000"
+      and d.theme_colors(True)["fg"] == "#ffffff"
+      and d.theme_colors(False)["bg"] != "#000000")
+check("減少動畫", d.animation_enabled({"reduce_motion": True}) is False
+      and d.animation_enabled({}) is True)
+check("快捷鍵齊全", set(d.SHORTCUTS) >= {"start", "cancel", "toggle_mode", "open_source"})
+check("焦點順序", d.focus_order("normal")[-2:] == ["start", "cancel"]
+      and "presets" in d.focus_order("advanced"))
+check("朗讀狀態句三語", all(d.announce_status(st, l) for st in
+      ("ready", "running", "done", "failed") for l in d.LANGS))
+
+# 28) v2.4 自訂預設儲存/套用/分享匯出入
+preset_file = TMP / "presets.json"
+d.save_custom_preset("屋企電視", "tv", {"quality": 16, "loudnorm": True,
+                     "evil_path": "/home/secret"}, path=preset_file)
+check("自訂預設儲存", "屋企電視" in d.list_custom_presets(preset_file)
+      and "evil_path" not in d.list_custom_presets(preset_file)["屋企電視"]["options"])
+base, pro = d.apply_custom_preset("屋企電視", path=preset_file)
+check("自訂預設套用", base == "tv" and pro.quality == 16 and pro.loudnorm is True)
+share = d.export_presets(TMP / "share.json", path=preset_file)
+check("預設分享檔無路徑", "/home/" not in share.read_text(encoding="utf-8"))
+added = d.import_presets(share, path=TMP / "presets2.json")
+check("預設匯入", added == ["屋企電視"])
+
+# 29) v2.4 失敗診斷 + ETA 平滑 + 批次改名 + 驗證預設開
+check("診斷空間不足", d.diagnose_failure("No space left on device")[0]["code"] == "space")
+check("診斷加密碟", d.diagnose_failure("Invalid data found")[0]["code"] == "encrypted")
+check("診斷未知", d.diagnose_failure("???")[0]["code"] == "unknown")
+est = d.ProgressEstimator()
+est.update(0.1, 0.0); est.update(0.3, 10.0); est.update(0.31, 11.0)
+check("ETA平滑估計", est.eta_seconds(0.31) is not None and est.eta_seconds(0.31) > 0
+      and "%" in est.eta_text(0.31))
+ren_dir = TMP / "rename"; ren_dir.mkdir(exist_ok=True)
+files = []
+for i in range(3):
+    f = ren_dir / f"clip{i}.mp4"; f.write_bytes(b"x"); files.append(f)
+renamed = d.batch_rename(files, "家庭錄影_{n:03d}")
+check("批次改名規則", [r[1].name for r in renamed] ==
+      ["家庭錄影_001.mp4", "家庭錄影_002.mp4", "家庭錄影_003.mp4"]
+      and all(r[1].exists() for r in renamed))
+check("驗證預設開", d.ProOptions().verify is True)
+
+# 30) v2.4 新字串三語齊全
+check("v2.4 三語字串", all(all(d.STRINGS[k].get(l) for l in d.LANGS) for k in
+      ("a11y", "font_size", "font_standard", "font_large", "font_extra",
+       "high_contrast", "reduce_motion", "shortcuts", "custom_preset",
+       "save_preset", "share_preset", "verify_output", "diag_space",
+       "diag_permission", "diag_encrypted", "diag_scratched", "diag_codec",
+       "diag_unknown", "eta_text", "announce_ready", "announce_running",
+       "announce_done", "announce_failed")),
+      f"共 {len(d.STRINGS)} 個字串")
+
+
 print(f"\n全部 {len(PASS)} 項測試通過 ✓  素材喺 {TMP}")

@@ -45,7 +45,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 APP_NAME = "DiscToVideo 影片光碟轉檔"
-VERSION = "2.3.0"
+VERSION = "2.4.0"
 
 VIDEO_EXTS = {".vob", ".mpg", ".mpeg", ".dat", ".m2ts", ".mts", ".ts",
               ".mp4", ".mkv", ".mov", ".avi", ".wmv", ".flv", ".webm",
@@ -195,6 +195,43 @@ STRINGS = {
  "merge_done": {"zh-Hant": "合併完成", "zh-Hans": "合并完成", "en": "Merge complete"},
  "silence_none": {"zh-Hant": "冇偵測到長靜音段。", "zh-Hans": "没有侦测到长静音段。", "en": "No long silences found."},
  "silence_found": {"zh-Hant": "偵測到 {count} 段靜音", "zh-Hans": "侦测到 {count} 段静音", "en": "{count} silence(s) found"},
+ "a11y": {"zh-Hant": "無障礙", "zh-Hans": "无障碍", "en": "Accessibility"},
+ "font_size": {"zh-Hant": "字體大小", "zh-Hans": "字体大小", "en": "Font size"},
+ "font_standard": {"zh-Hant": "標準", "zh-Hans": "标准", "en": "Standard"},
+ "font_large": {"zh-Hant": "大字", "zh-Hans": "大字", "en": "Large"},
+ "font_extra": {"zh-Hant": "特大字", "zh-Hans": "特大字", "en": "Extra large"},
+ "high_contrast": {"zh-Hant": "高對比", "zh-Hans": "高对比", "en": "High contrast"},
+ "reduce_motion": {"zh-Hant": "減少動畫", "zh-Hans": "减少动画", "en": "Reduce motion"},
+ "shortcuts": {"zh-Hant": "快捷鍵：Ctrl+Enter 開始、Esc 取消、Ctrl+M 切換模式、Ctrl+O 揀來源",
+               "zh-Hans": "快捷键：Ctrl+Enter 开始、Esc 取消、Ctrl+M 切换模式、Ctrl+O 选来源",
+               "en": "Shortcuts: Ctrl+Enter start, Esc cancel, Ctrl+M switch mode, Ctrl+O choose source"},
+ "custom_preset": {"zh-Hant": "自訂預設", "zh-Hans": "自定义预设", "en": "Custom preset"},
+ "save_preset": {"zh-Hant": "儲存目前設定做預設", "zh-Hans": "保存当前设定为预设", "en": "Save current as preset"},
+ "share_preset": {"zh-Hant": "匯出預設分享檔", "zh-Hans": "导出预设分享文件", "en": "Export presets to share"},
+ "verify_output": {"zh-Hant": "完成後自動驗證輸出（推薦）", "zh-Hans": "完成后自动验证输出（推荐）", "en": "Verify output when done (recommended)"},
+ "diag_space": {"zh-Hant": "儲存空間唔夠：清理空間或者揀另一個輸出位置再試。",
+                "zh-Hans": "存储空间不够：清理空间或选另一个输出位置再试。",
+                "en": "Not enough storage: free up space or choose another output location."},
+ "diag_permission": {"zh-Hant": "冇權限寫入：揀一個你有權限嘅資料夾（例如「影片」資料夾）。",
+                     "zh-Hans": "没有写入权限：选一个你有权限的文件夹（例如“影片”文件夹）。",
+                     "en": "No write permission: choose a folder you can write to (e.g. Videos)."},
+ "diag_encrypted": {"zh-Hant": "讀唔到內容：可能係加密商業光碟。本程式只處理未加密、你有權轉換嘅光碟。",
+                    "zh-Hans": "读不到内容：可能是加密商业光盘。本程式只处理未加密、你有权转换的光盘。",
+                    "en": "Cannot read the disc: it may be an encrypted commercial disc. This app only handles unencrypted discs you have the right to convert."},
+ "diag_scratched": {"zh-Hant": "碟面可能花咗：用軟布由中心向外抹乾淨再試，或者開花碟容錯。",
+                    "zh-Hans": "盘面可能划伤：用软布由中心向外擦干净再试，或开划伤容错。",
+                    "en": "The disc may be scratched: wipe from centre outward with a soft cloth and retry, or enable tolerant read."},
+ "diag_codec": {"zh-Hant": "編碼器唔可用：已自動改用 CPU；如果仍然失敗，揀「一鍵通用 MP4」再試。",
+                "zh-Hans": "编码器不可用：已自动改用 CPU；如果仍然失败，选“一键通用 MP4”再试。",
+                "en": "Encoder unavailable: CPU fallback is automatic; if it still fails, try Universal MP4."},
+ "diag_unknown": {"zh-Hant": "轉換失敗：匯出診斷報告（唔含影片內容）方便跟進。",
+                  "zh-Hans": "转换失败：导出诊断报告（不含影片内容）方便跟进。",
+                  "en": "Conversion failed: export a diagnostic report (no video content) for follow-up."},
+ "eta_text": {"zh-Hant": "已完成 {pct}%，預計仲要約 {eta}", "zh-Hans": "已完成 {pct}%，预计还要约 {eta}", "en": "{pct}% done, about {eta} left"},
+ "announce_ready": {"zh-Hant": "準備好：揀光碟，然後撳一鍵轉換。", "zh-Hans": "准备好：选光盘，然后按一键转换。", "en": "Ready: choose a disc, then press Convert."},
+ "announce_running": {"zh-Hant": "轉換緊，請等候。可以撳 Esc 取消。", "zh-Hans": "转换中，请等候。可以按 Esc 取消。", "en": "Converting, please wait. Press Esc to cancel."},
+ "announce_done": {"zh-Hant": "轉換完成，檔案已經儲存好。", "zh-Hans": "转换完成，文件已经保存好。", "en": "Conversion complete. Your file is saved."},
+ "announce_failed": {"zh-Hant": "轉換未成功，畫面有簡單建議跟住做。", "zh-Hans": "转换未成功，画面有简单建议照着做。", "en": "Conversion did not succeed. Simple suggestions are shown on screen."},
 }
 PRESET_NAMES = {
  "universal": {"zh-Hant": "一鍵通用 MP4（推薦）", "zh-Hans": "一键通用 MP4（推荐）", "en": "Universal MP4 (recommended)"},
@@ -780,7 +817,7 @@ class ProOptions:
     split_chapters: bool = False      # 按章節分割成多個檔
     preview_seconds: float = 0.0      # >0 只轉中段預覽片段
     tolerant_read: bool = True        # 花碟容錯讀取
-    verify: bool = False              # 完成後全片解碼驗證 + SHA-256 報告
+    verify: bool = True               # 完成後全片解碼驗證 + SHA-256 報告（v2.4 預設開）
     thumbnail: bool = False           # 抽封面圖 .jpg
     meta_title: str = ""
     meta_year: str = ""
@@ -2236,7 +2273,7 @@ def eject_disc() -> None:
         pass
 
 def pro_from_args(args) -> ProOptions:
-    return ProOptions(
+    pro = ProOptions(
         quality=args.quality, speed=args.speed,
         target_size_mb=args.target_size, crop=args.crop,
         denoise=args.denoise, sharpen=args.sharpen,
@@ -2246,7 +2283,8 @@ def pro_from_args(args) -> ProOptions:
         loudnorm=args.loudnorm, audio_gain_db=args.audio_gain,
         downmix=args.downmix, audio_delay_ms=args.audio_delay,
         split_chapters=args.split_chapters,
-        preview_seconds=args.preview, verify=args.verify,
+        preview_seconds=args.preview,
+        verify=(args.verify or not getattr(args, 'no_verify', False)),
         thumbnail=args.thumbnail, meta_title=args.meta_title or "",
         meta_year=args.meta_year or "", meta_genre=args.meta_genre or "",
         filename_template=args.filename_template,
@@ -2261,8 +2299,191 @@ def pro_from_args(args) -> ProOptions:
         sub_bg=getattr(args, "sub_bg", ""),
         sub_position=getattr(args, "sub_position", ""),
         sub_offset=getattr(args, "sub_offset", 0.0))
+    # 自訂預設覆蓋（CLI 明確參數優先過預設值嘅簡化處理：預設填未指定項）
+    custom = getattr(args, "custom_preset", "")
+    if custom:
+        try:
+            _base, pro = apply_custom_preset(custom, pro)
+        except Exception:
+            pass
+    return pro
 
 # ---------------------------------------------------------------- GUI
+
+# ---------------------------------------------------------------- v2.4 無障礙/自訂預設/診斷/ETA/批次改名
+FONT_SCALES = ("standard", "large", "extra")
+
+def normalize_font_scale(value, mode: str = "normal") -> str:
+    """字體三檔；普通模式預設大字（長者友善），進階預設標準。"""
+    if value in FONT_SCALES:
+        return value
+    return "large" if normalize_mode(mode) == "normal" else "standard"
+
+def font_sizes(scale: str, mode: str = "normal") -> dict:
+    """回傳各元素字體大小（pt），普通模式再放大一級。"""
+    base = {"standard": 11, "large": 14, "extra": 18}[normalize_font_scale(scale, mode)]
+    bump = 2 if normalize_mode(mode) == "normal" else 0
+    return {"body": base + bump, "title": base + 9 + bump,
+            "button": base + 4 + bump, "card": base + 3 + bump,
+            "small": max(base - 1, 10)}
+
+def theme_colors(high_contrast: bool) -> dict:
+    """高對比配色（黑底白字黃重點）/ 一般配色。"""
+    if high_contrast:
+        return {"bg": "#000000", "fg": "#ffffff", "muted": "#e8e8e8",
+                "accent": "#ffd400", "button_bg": "#000000",
+                "button_fg": "#ffffff", "focus": "#ffd400"}
+    return {"bg": "#f7f7f7", "fg": "#1a1a1a", "muted": "#555555",
+            "accent": "#0e7490", "button_bg": "#ffffff",
+            "button_fg": "#1a1a1a", "focus": "#0e7490"}
+
+def animation_enabled(cfg: dict) -> bool:
+    """減少動畫開咗就唔播任何閃爍/不定進度動畫。"""
+    return not bool((cfg or {}).get("reduce_motion", False))
+
+SHORTCUTS = {"start": "<Control-Return>", "cancel": "<Escape>",
+             "toggle_mode": "<Control-m>", "open_source": "<Control-o>",
+             "mode_normal": "<Control-Key-1>", "mode_advanced": "<Control-Key-2>"}
+
+def focus_order(mode: str) -> list[str]:
+    """鍵盤 Tab 焦點順序：由上而下、由左至右，開始掣喺最後一步。"""
+    if normalize_mode(mode) == "normal":
+        return ["language", "mode_toggle", "font_size", "pick_disc",
+                "pick_file", "preset_cards", "output", "start", "cancel"]
+    return ["language", "mode_toggle", "font_size", "source", "pick_folder",
+            "pick_file", "output", "titles", "tracks", "presets", "accel",
+            "smooth", "start", "add_queue", "cancel", "pro", "about"]
+
+def announce_status(state: str, lang: str = "zh-Hant") -> str:
+    """朗讀友善狀態句（螢幕閱讀器/狀態列用完整句子，唔用術語）。"""
+    key = {"ready": "announce_ready", "running": "announce_running",
+           "done": "announce_done", "failed": "announce_failed"}.get(state, "announce_ready")
+    return tr(key, lang)
+
+class ProgressEstimator:
+    """EWMA 平滑速度估計剩餘時間，唔會因瞬時波動跳嚟跳去。"""
+    def __init__(self, alpha: float = 0.3):
+        self.alpha = alpha
+        self._speed = None      # 每秒進度比例
+        self._last_t = None
+        self._last_p = 0.0
+    def update(self, progress: float, now: float) -> None:
+        progress = min(max(progress, 0.0), 1.0)
+        if self._last_t is not None and now > self._last_t and progress > self._last_p:
+            inst = (progress - self._last_p) / (now - self._last_t)
+            self._speed = inst if self._speed is None else (
+                self.alpha * inst + (1 - self.alpha) * self._speed)
+        self._last_t, self._last_p = now, progress
+    def eta_seconds(self, progress: float) -> float | None:
+        if not self._speed or progress >= 1.0:
+            return 0.0 if progress >= 1.0 else None
+        return (1.0 - progress) / self._speed
+    def eta_text(self, progress: float, lang: str = "zh-Hant") -> str:
+        eta = self.eta_seconds(progress)
+        eta_str = "—" if eta is None else fmt_duration(eta)
+        return tr("eta_text", lang).format(pct=int(progress * 100), eta=eta_str)
+
+def diagnose_failure(log_tail: str, lang: str = "zh-Hant") -> list[dict]:
+    """失敗自動診斷：回傳 [{code, suggestion}]，簡單語言＋下一步建議。"""
+    low = (log_tail or "").lower()
+    rules = [
+        ("space", ("no space left", "disk full", "not enough space")),
+        ("permission", ("permission denied", "access is denied", "read-only")),
+        ("encrypted", ("css", "aacs", "encrypted", "invalid data",
+                       "could not find codec parameters", "moov atom not found")),
+        ("scratched", ("input/output error", "read error", "crc error",
+                       "error while decoding", "corrupt")),
+        ("codec", ("unknown encoder", "encoder not found", "no such filter",
+                   "device creation failed", "hwaccel")),
+    ]
+    found = [{"code": code, "suggestion": tr("diag_" + code, lang)}
+             for code, keys in rules if any(k in low for k in keys)]
+    return found or [{"code": "unknown", "suggestion": tr("diag_unknown", lang)}]
+
+PRESETS_FILE = Path.home() / ".disc2video" / "presets.json"
+
+def _preset_store(path: Path | None = None) -> dict:
+    path = path or PRESETS_FILE
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+def save_custom_preset(name: str, base_preset: str, options: dict,
+                       path: Path | None = None) -> dict:
+    """儲存自訂預設（基於內置預設＋專業參數），可分享。"""
+    name = sanitize(name).strip()
+    if not name:
+        raise ValueError("預設名唔可以空白")
+    if base_preset not in PRESETS:
+        raise ValueError(f"未知基本預設：{base_preset}")
+    allowed = {"quality", "speed", "target_size_mb", "max_height", "loudnorm",
+               "downmix", "filename_template", "sub_style"}
+    clean = {k: v for k, v in (options or {}).items() if k in allowed}
+    store = _preset_store(path)
+    store[name] = {"base": base_preset, "options": clean}
+    path = path or PRESETS_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(store, ensure_ascii=False, indent=2), encoding="utf-8")
+    return store[name]
+
+def list_custom_presets(path: Path | None = None) -> dict:
+    return _preset_store(path)
+
+def apply_custom_preset(name: str, pro: "ProOptions | None" = None,
+                        path: Path | None = None) -> tuple[str, "ProOptions"]:
+    """套用自訂預設：回傳 (基本預設, 已填好嘅 ProOptions)。"""
+    entry = _preset_store(path).get(name)
+    if not entry:
+        raise ValueError(f"搵唔到自訂預設：{name}")
+    pro = pro or ProOptions()
+    for k, v in entry.get("options", {}).items():
+        if hasattr(pro, k):
+            setattr(pro, k, v)
+    return entry["base"], pro
+
+def export_presets(out_path: Path, path: Path | None = None) -> Path:
+    """匯出預設分享檔（唔含任何個人路徑）。"""
+    payload = {"app": "DiscToVideo", "kind": "custom-presets",
+               "version": VERSION, "presets": _preset_store(path)}
+    out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2),
+                        encoding="utf-8")
+    return out_path
+
+def import_presets(in_path: Path, path: Path | None = None) -> list[str]:
+    """匯入分享檔預設（同名覆蓋），回傳匯入名稱清單。"""
+    payload = json.loads(Path(in_path).read_text(encoding="utf-8"))
+    incoming = payload.get("presets", payload) if isinstance(payload, dict) else {}
+    store = _preset_store(path)
+    added = []
+    for name, entry in incoming.items():
+        if isinstance(entry, dict) and entry.get("base") in PRESETS:
+            store[sanitize(name)] = {"base": entry["base"],
+                                     "options": entry.get("options", {})}
+            added.append(sanitize(name))
+    path = path or PRESETS_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(store, ensure_ascii=False, indent=2), encoding="utf-8")
+    return added
+
+def batch_rename(paths: list[Path], template: str, start: int = 1,
+                 dry_run: bool = False) -> list[tuple[Path, Path]]:
+    """批次改名規則：{n} {n:03d} {name} {ext}；唔覆寫現有檔。"""
+    results = []
+    for i, src in enumerate(paths):
+        n = start + i
+        try:
+            stem = template.format(n=n, name=src.stem, ext=src.suffix.lstrip("."))
+        except (KeyError, IndexError, ValueError):
+            stem = f"{src.stem}_{n}"
+        dest = unique_path(src.with_name(sanitize(stem) + src.suffix)) \
+            if not dry_run else src.with_name(sanitize(stem) + src.suffix)
+        if not dry_run and dest != src:
+            src.rename(dest)
+        results.append((src, dest))
+    return results
+
 def run_gui() -> int:
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
@@ -2299,6 +2520,10 @@ def run_gui() -> int:
     clip_start_var = tk.StringVar(value="")
     clip_end_var = tk.StringVar(value="")
     disc_watch_var = tk.BooleanVar(value=cfg.get("disc_watch", True))
+    font_var = tk.StringVar(value=normalize_font_scale(cfg.get("font_scale"), cfg.get("mode")))
+    contrast_var = tk.BooleanVar(value=cfg.get("high_contrast", False))
+    motion_var = tk.BooleanVar(value=cfg.get("reduce_motion", False))
+    estimator = ProgressEstimator()
 
     frm = ttk.Frame(root, padding=16)
     frm.pack(fill="both", expand=True)
@@ -2316,6 +2541,17 @@ def run_gui() -> int:
     reg(ttk.Label(top, text=T("language")), "language").pack(side="right", padx=4)
     reg(ttk.Label(frm, text=T("subtitle"), foreground="#555"), "subtitle").pack(anchor="w", pady=(0, 4))
     reg(ttk.Label(frm, text=T("mode_hint"), foreground="#0e7490"), "mode_hint").pack(anchor="w", pady=(0, 8))
+    a11y_row = ttk.Frame(frm); a11y_row.pack(fill="x", pady=(0, 6))
+    reg(ttk.Label(a11y_row, text=T("a11y")), "a11y").pack(side="left")
+    reg(ttk.Label(a11y_row, text=T("font_size")), "font_size").pack(side="left", padx=(8, 2))
+    font_box = ttk.Combobox(a11y_row, textvariable=font_var, state="readonly",
+                            values=list(FONT_SCALES), width=10)
+    font_box.pack(side="left")
+    reg(ttk.Checkbutton(a11y_row, text=T("high_contrast"), variable=contrast_var,
+                        command=lambda: apply_a11y()), "high_contrast").pack(side="left", padx=8)
+    reg(ttk.Checkbutton(a11y_row, text=T("reduce_motion"), variable=motion_var,
+                        command=lambda: apply_a11y()), "reduce_motion").pack(side="left")
+    reg(ttk.Label(frm, text=T("shortcuts"), foreground="#555"), "shortcuts").pack(anchor="w", pady=(0, 6))
     normal_frame = ttk.Frame(frm)
     adv_frame = ttk.Frame(frm)
 
@@ -2485,6 +2721,30 @@ def run_gui() -> int:
     def set_progress(frac):
         bar.configure(value=frac)
         bar_normal.configure(value=frac)
+        estimator.update(frac, time.monotonic())
+        if 0 < frac < 1:
+            status_var.set(estimator.eta_text(frac, lang))
+
+    def apply_a11y():
+        sizes = font_sizes(font_var.get(), mode_var.get())
+        colors = theme_colors(contrast_var.get())
+        style.configure("Big.TButton", font=("", sizes["button"], "bold"), padding=14)
+        style.configure("Huge.TButton", font=("", sizes["button"], "bold"), padding=16)
+        style.configure("Card.TRadiobutton", font=("", sizes["card"], "bold"), padding=10)
+        style.configure("TLabel", font=("", sizes["body"]),
+                        foreground=colors["fg"], background=colors["bg"])
+        style.configure("TRadiobutton", font=("", sizes["body"]),
+                        foreground=colors["fg"], background=colors["bg"])
+        style.configure("TCheckbutton", font=("", sizes["body"]),
+                        foreground=colors["fg"], background=colors["bg"])
+        style.configure("TFrame", background=colors["bg"])
+        root.configure(background=colors["bg"])
+        cfg2 = load_config()
+        cfg2.update({"font_scale": font_var.get(),
+                     "high_contrast": contrast_var.get(),
+                     "reduce_motion": motion_var.get()})
+        save_config(cfg2)
+    font_box.bind("<<ComboboxSelected>>", lambda _e: apply_a11y())
 
     def set_mode(mode):
         mode = normalize_mode(mode)
@@ -2495,6 +2755,9 @@ def run_gui() -> int:
         for mkey, b in mode_btns.items():
             b.state(["disabled"] if mkey == mode else ["!disabled"])
         cfg2 = load_config(); cfg2["mode"] = mode; save_config(cfg2)
+        apply_a11y()
+        if not state["busy"]:
+            status_var.set(announce_status("ready", lang))
 
     # 拖放（有 tkinterdnd2 先啟用，冇就用按鈕/貼路徑，唔假裝）
     try:
@@ -3032,6 +3295,14 @@ def run_gui() -> int:
                     root.after(0, lambda: messagebox.showerror(
                         APP_NAME, f"自動安裝失敗：{e}\n請跟 README 手動安裝。"))
             threading.Thread(target=install, daemon=True).start()
+    apply_a11y()
+    root.bind_all(SHORTCUTS["start"], lambda _e: start())
+    root.bind_all(SHORTCUTS["cancel"], lambda _e: state["cancel"].set())
+    root.bind_all(SHORTCUTS["toggle_mode"],
+                  lambda _e: set_mode("advanced" if mode_var.get() == "normal" else "normal"))
+    root.bind_all(SHORTCUTS["mode_normal"], lambda _e: set_mode("normal"))
+    root.bind_all(SHORTCUTS["mode_advanced"], lambda _e: set_mode("advanced"))
+    root.bind_all(SHORTCUTS["open_source"], lambda _e: pick(lambda: filedialog.askdirectory()))
     root.mainloop()
     return 0
 
@@ -3118,6 +3389,14 @@ def main() -> int:
     ap.add_argument("--waveform", action="store_true", help="匯出音訊波形圖 PNG")
     ap.add_argument("--setup-ffmpeg", action="store_true",
                     help="自動下載安裝 FFmpeg 引擎（首次使用）")
+    ap.add_argument("--list-presets", action="store_true", help="列出自訂預設")
+    ap.add_argument("--save-preset", default="", metavar="名", help="將目前專業參數儲存做自訂預設")
+    ap.add_argument("--custom-preset", default="", metavar="名", help="套用自訂預設轉換")
+    ap.add_argument("--export-presets", default="", metavar="檔案", help="匯出預設分享檔")
+    ap.add_argument("--import-presets", default="", metavar="檔案", help="匯入預設分享檔")
+    ap.add_argument("--batch-rename", default="", metavar="範本",
+                    help="批次改名來源檔案：{n} {n:03d} {name}")
+    ap.add_argument("--no-verify", action="store_true", help="關閉完成後自動驗證（預設開）")
     ap.add_argument("--version", action="version", version=f"{APP_NAME} {VERSION}")
     args = ap.parse_args()
     if args.setup_ffmpeg:
@@ -3128,6 +3407,28 @@ def main() -> int:
         except Exception as e:
             print(f"安裝失敗：{e}", file=sys.stderr)
             return 2
+    if args.list_presets:
+        for name, entry in list_custom_presets().items():
+            print(f"{name}  [{entry.get('base','')}]  {entry.get('options',{})}")
+        return 0
+    if args.export_presets:
+        print(f"預設已匯出：{export_presets(Path(args.export_presets))}")
+        return 0
+    if args.import_presets:
+        print("已匯入預設：" + ", ".join(import_presets(Path(args.import_presets))))
+        return 0
+    if args.save_preset:
+        opts = {"quality": args.quality, "speed": args.speed,
+                "target_size_mb": args.target_size, "max_height": args.max_height,
+                "loudnorm": args.loudnorm, "downmix": args.downmix,
+                "filename_template": args.filename_template}
+        save_custom_preset(args.save_preset, args.preset, opts)
+        print(f"自訂預設已儲存：{args.save_preset}")
+        return 0
+    if args.batch_rename and args.source:
+        for src, dest in batch_rename([Path(x) for x in args.source], args.batch_rename):
+            print(f"{src.name} -> {dest.name}")
+        return 0
     if args.history:
         hist = load_history()
         if not hist:
@@ -3142,6 +3443,11 @@ def main() -> int:
     if args.import_settings:
         cfg = load_config(); cfg.update(import_settings(Path(args.import_settings)))
         save_config(cfg); print("設定已匯入。"); return 0
+    if args.custom_preset:
+        try:
+            args.preset, _ = apply_custom_preset(args.custom_preset)
+        except Exception as e:
+            print(str(e), file=sys.stderr); return 2
     return run_cli(args) if (args.source or args.resume) else run_gui()
 
 if __name__ == "__main__":
