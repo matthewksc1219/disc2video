@@ -45,7 +45,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 APP_NAME = "DiscToVideo 影片光碟轉檔"
-VERSION = "2.2.0"
+VERSION = "2.3.0"
 
 VIDEO_EXTS = {".vob", ".mpg", ".mpeg", ".dat", ".m2ts", ".mts", ".ts",
               ".mp4", ".mkv", ".mov", ".avi", ".wmv", ".flv", ".webm",
@@ -177,6 +177,24 @@ STRINGS = {
  "export_settings": {"zh-Hant": "匯出設定", "zh-Hans": "导出设定", "en": "Export settings"},
  "import_settings": {"zh-Hant": "匯入設定", "zh-Hans": "导入设定", "en": "Import settings"},
  "smart_name": {"zh-Hant": "智能檔名（光碟名＋日期＋用途）", "zh-Hans": "智能文件名（光盘名＋日期＋用途）", "en": "Smart filename (disc + date + use)"},
+ "clip": {"zh-Hant": "只轉片段（可留空=全片）", "zh-Hans": "只转片段（可留空=全片）", "en": "Clip only (blank = whole video)"},
+ "clip_start": {"zh-Hant": "開始時間（分:秒）", "zh-Hans": "开始时间（分:秒）", "en": "Start (min:sec)"},
+ "clip_end": {"zh-Hant": "結束時間（分:秒）", "zh-Hans": "结束时间（分:秒）", "en": "End (min:sec)"},
+ "merge": {"zh-Hant": "合併成一條影片", "zh-Hans": "合并成一条影片", "en": "Merge into one video"},
+ "silence": {"zh-Hant": "靜音偵測", "zh-Hans": "静音侦测", "en": "Silence detection"},
+ "remove_silence": {"zh-Hant": "自動剪走長靜音段", "zh-Hans": "自动剪走长静音段", "en": "Remove long silences"},
+ "sub_style": {"zh-Hant": "燒入字幕樣式", "zh-Hans": "烧入字幕样式", "en": "Burned subtitle style"},
+ "sub_offset": {"zh-Hant": "字幕時間偏移（秒）", "zh-Hans": "字幕时间偏移（秒）", "en": "Subtitle offset (seconds)"},
+ "export_gif": {"zh-Hant": "匯出 GIF 動圖", "zh-Hans": "导出 GIF 动图", "en": "Export GIF"},
+ "export_webp": {"zh-Hant": "匯出 WebP 動圖", "zh-Hans": "导出 WebP 动图", "en": "Export WebP"},
+ "audio_tracks": {"zh-Hant": "音軌分軌匯出", "zh-Hans": "音轨分轨导出", "en": "Export each audio track"},
+ "waveform": {"zh-Hant": "音訊波形圖", "zh-Hans": "音频波形图", "en": "Audio waveform image"},
+ "disc_detected": {"zh-Hant": "偵測到光碟，撳開始？", "zh-Hans": "侦测到光盘，按开始？", "en": "Disc detected. Start converting?"},
+ "disc_watch": {"zh-Hant": "自動偵測插入嘅光碟", "zh-Hans": "自动侦测插入的光盘", "en": "Auto-detect inserted discs"},
+ "anim_estimate": {"zh-Hant": "預計動圖大小約 {size}", "zh-Hans": "预计动图大小约 {size}", "en": "Estimated animation size about {size}"},
+ "merge_done": {"zh-Hant": "合併完成", "zh-Hans": "合并完成", "en": "Merge complete"},
+ "silence_none": {"zh-Hant": "冇偵測到長靜音段。", "zh-Hans": "没有侦测到长静音段。", "en": "No long silences found."},
+ "silence_found": {"zh-Hant": "偵測到 {count} 段靜音", "zh-Hans": "侦测到 {count} 段静音", "en": "{count} silence(s) found"},
 }
 PRESET_NAMES = {
  "universal": {"zh-Hant": "一鍵通用 MP4（推薦）", "zh-Hans": "一键通用 MP4（推荐）", "en": "Universal MP4 (recommended)"},
@@ -405,6 +423,8 @@ class Job:
     is_main: bool = False        # 主片自動識別（最長標題）
     ocr_srt: Path | None = None  # OCR 產生嘅文字字幕檔（內部用）
     source_label: str = ""       # 光碟標籤/資料夾名（智能檔名用）
+    burn_srt: Path | None = None  # 燒入用文字字幕檔（內部用）
+    extra_subs: list = field(default_factory=list)  # 偏移後字幕檔（內部用）
 
     @property
     def effective_duration(self) -> float:
@@ -773,6 +793,15 @@ class ProOptions:
     notify_when_done: bool = True
     sound_when_done: bool = False
     record_history: bool = True
+    # v2.3
+    remove_silence: bool = False      # 自動剪走長靜音段
+    silence_min_seconds: float = 1.0  # 靜音段最短秒數
+    sub_style: str = "large"          # large/standard/yellow/top 字幕樣式預設
+    sub_font_size: int = 0            # 0=用樣式預設
+    sub_color: str = ""               # 例如 white/yellow/#RRGGBB
+    sub_bg: str = ""                  # 字幕底色
+    sub_position: str = ""            # bottom/top/middle（空=樣式預設）
+    sub_offset: float = 0.0           # 字幕時間偏移秒（正=延後）
 
 def detect_crop(job: Job) -> str:
     """抽中段畫面偵測黑邊，回傳 crop=W:H:X:Y 或空字串。"""
@@ -1071,8 +1100,11 @@ def build_command(job: Job, preset: str, out: Path, hw: str | None,
     else:
         cmd += ["-i", str(job.inputs[0])]
     ocr_input = bool(job.ocr_srt and Path(job.ocr_srt).exists())
+    extra_subs = [Path(x) for x in (job.extra_subs or []) if Path(x).exists()]
     if ocr_input:
         cmd += ["-i", str(job.ocr_srt)]
+    for extra in extra_subs:
+        cmd += ["-i", str(extra)]
     if job.start:
         cmd += ["-ss", str(job.start)]
     if job.end > job.start:
@@ -1145,6 +1177,12 @@ def build_command(job: Job, preset: str, out: Path, hw: str | None,
     def vf_args(max_width=None):
         """一般用 -vf；燒字幕就用 filter_complex 疊加。"""
         vf = _video_filter(job, max_width, smooth, pro)
+        if job.burn_srt and Path(job.burn_srt).exists():
+            esc = str(Path(job.burn_srt).resolve()).replace("\\", "/") \
+                .replace(":", "\\:").replace("'", "\\'")
+            vf = vf.replace(",format=yuv420p", "") + \
+                f",subtitles='{esc}':force_style='{subtitle_force_style(pro)}'" \
+                ",format=yuv420p"
         if burn_sub is None:
             return ["-map", "0:v:0", "-vf", vf]
         v = next((x for x in job.streams if x.get("codec_type") == "video"), {})
@@ -1158,14 +1196,21 @@ def build_command(job: Job, preset: str, out: Path, hw: str | None,
         if max_width:
             ow = min(ow, max_width); h = int(h * ow / max(w * max(sar, 1), 1)) // 2 * 2
         base = vf.replace(",format=yuv420p", "")
+        style = SUBTITLE_STYLES.get(pro.sub_style, SUBTITLE_STYLES["large"])
+        pos = pro.sub_position or style["position"]
+        oy = {"top": "0", "middle": "(H-h)/2", "bottom": "H-h"}.get(pos, "H-h")
         fc = (f"[0:v:0]{base}[v];[0:{burn_sub['index']}]scale={ow}:{h}[s];"
-              f"[v][s]overlay=0:0,format=yuv420p[vout]")
+              f"[v][s]overlay=0:{oy},format=yuv420p[vout]")
         return ["-filter_complex", fc, "-map", "[vout]"]
 
     def audio_maps():
         return [a for x in audios for a in ("-map", f"0:{x['index']}")]
 
     def sub_maps():
+        if extra_subs:            # 偏移後字幕檔取代原字幕軌
+            base_idx = 2 if ocr_input else 1
+            return [a for i in range(len(extra_subs))
+                    for a in ("-map", f"{base_idx + i}:0")]
         if ocr_input:             # OCR 文字字幕取代圖像字幕
             return ["-map", "1:0"]
         if base == "av1":         # MKV 保留全部可選字幕
@@ -1195,19 +1240,19 @@ def build_command(job: Job, preset: str, out: Path, hw: str | None,
                 "-b:a", f"{spec['audio_kbps'] if spec else 192}k"]
         if spec and spec["stereo"]:
             cmd += ["-ac", "2"]
-        if text_subs or ocr_input:
+        if text_subs or ocr_input or extra_subs:
             cmd += ["-c:s", "mov_text"]
         cmd += ["-movflags", "+faststart"]
     elif base == "hevc":
         cmd += vf_args() + audio_maps() + sub_maps() + video_codec("hevc")
         cmd += ["-c:a", "aac", "-b:a", "192k"]
-        if text_subs or ocr_input:
+        if text_subs or ocr_input or extra_subs:
             cmd += ["-c:s", "mov_text"]
         cmd += ["-movflags", "+faststart"]
     elif base == "compatible":
         cmd += vf_args(1280) + audio_maps() + sub_maps() + video_codec("h264")
         cmd += ["-profile:v", "main", "-c:a", "aac", "-b:a", "128k", "-ac", "2"]
-        if text_subs or ocr_input:
+        if text_subs or ocr_input or extra_subs:
             cmd += ["-c:s", "mov_text"]
         cmd += ["-movflags", "+faststart"]
     elif base == "av1":
@@ -1239,7 +1284,7 @@ def build_command(job: Job, preset: str, out: Path, hw: str | None,
         cmd += ["-disposition:a:0", "default"]
         for i in range(1, len(audios)):
             cmd += [f"-disposition:a:{i}", "0"]
-    kept_subs = [1] if ocr_input else (subs if base in ("archive", "av1") else text_subs)
+    kept_subs = extra_subs or ([1] if ocr_input else (subs if base in ("archive", "av1") else text_subs))
     if kept_subs:
         cmd += ["-disposition:s:0", "default"]
         for i in range(1, len(kept_subs)):
@@ -1338,6 +1383,53 @@ def convert(job: Job, preset: str, out_dir: Path, hw_mode: str = "auto",
         else:
             job.subtitle_mode = "auto"
             ocr_warnings.append("冇圖像字幕需要 OCR，文字字幕照常保留。")
+
+    # v2.3 靜音剪走：先剪走長靜音段做臨時檔再轉（字幕唔保留，會警告）
+    if pro.remove_silence and preset != "audio":
+        silences = detect_silences(job, min_seconds=pro.silence_min_seconds)
+        if silences:
+            cleaned = trim_silence_file(
+                job, out_dir / f".{sanitize(job.label)}_去靜音.mkv", silences)
+            if cleaned:
+                import copy as _copy
+                job = _copy.copy(job)
+                job.inputs = [cleaned]
+                job.start = job.end = 0.0
+                job.selected_audio = None
+                job.selected_subs = set()
+                job.subtitle_mode = "none"
+                job = enrich(job)
+                ocr_warnings.append(
+                    f"已剪走 {len(silences)} 段長靜音；去靜音版本唔保留字幕軌。")
+            else:
+                ocr_warnings.append("靜音剪走唔成功，已用原片轉換。")
+    # v2.3 字幕樣式燒入（文字字幕）＋時間偏移
+    text_chosen = [x for x in job.chosen_subs()
+                   if x.get("codec_name") in TEXT_SUB_CODECS]
+    if job.subtitle_mode == "burn" and text_chosen and preset != "archive":
+        srt = extract_subtitle_srt(
+            job, text_chosen[0]["index"],
+            out_dir / f".{sanitize(job.label)}_燒入字幕.srt", pro.sub_offset)
+        if srt:
+            job.burn_srt = srt
+            job.selected_subs = {x["index"] for x in job.chosen_subs()} \
+                - {text_chosen[0]["index"]}
+            job.subtitle_mode = "keep"
+            ocr_warnings.append("文字字幕已按所選樣式燒入畫面。")
+    elif pro.sub_offset and text_chosen and job.subtitle_mode != "none":
+        extras = []
+        for track in text_chosen:
+            srt = extract_subtitle_srt(
+                job, track["index"],
+                out_dir / f".{sanitize(job.label)}_字幕偏移{track['index']}.srt",
+                pro.sub_offset)
+            if srt:
+                extras.append(srt)
+        if extras:
+            job.extra_subs = extras
+            job.selected_subs = {x["index"] for x in job.chosen_subs()
+                                 if x.get("codec_name") in BITMAP_SUB_CODECS}
+            ocr_warnings.append(f"字幕已偏移 {pro.sub_offset:+.1f} 秒。")
 
     # 按章節分割：逐章轉成獨立檔案
     if pro.split_chapters and len(job.chapters) > 1 and not job.start:
@@ -1610,6 +1702,386 @@ def notify_done(title: str, body: str) -> None:
     except Exception:
         pass
 
+# ---------------------------------------------------------------- v2.3 剪輯/合併/靜音/字幕樣式/動圖/音訊工具/光碟偵測
+def parse_time_spec(spec, fps: float = 25.0) -> float:
+    """時間規格 → 秒。支援：90 / 90.5 / 1:30 / 1:02:03.5 / f250（第250幀）/ 250f。"""
+    if spec is None or str(spec).strip() == "":
+        return 0.0
+    if isinstance(spec, (int, float)):
+        return float(spec)
+    s = str(spec).strip().lower()
+    if s.startswith("f") and s[1:].replace(".", "").isdigit():
+        return float(s[1:]) / max(fps, 1)
+    if s.endswith("f") and s[:-1].replace(".", "").isdigit():
+        return float(s[:-1]) / max(fps, 1)
+    if ":" in s:
+        parts = [float(x) for x in s.split(":")]
+        total = 0.0
+        for part in parts:
+            total = total * 60 + part
+        return total
+    return float(s)
+
+def _job_fps(job: Job) -> float:
+    v = next((x for x in job.streams if x.get("codec_type") == "video"), {})
+    rate = v.get("avg_frame_rate") or v.get("r_frame_rate") or "25/1"
+    try:
+        num, den = str(rate).split("/")
+        return float(num) / max(float(den), 1) or 25.0
+    except Exception:
+        return 25.0
+
+def apply_clip(job: Job, start_spec="", end_spec="") -> Job:
+    """片段剪輯：設定起止（普通模式分:秒、進階可精確到幀 f250）。"""
+    fps = _job_fps(job)
+    job.start = parse_time_spec(start_spec, fps)
+    job.end = parse_time_spec(end_spec, fps)
+    if job.end and job.end <= job.start:
+        raise ValueError("片段結束時間要大過開始時間。")
+    return job
+
+SUBTITLE_STYLES = {
+    # 大字易讀預設：白字黑邊半透明底，長者都睇得清
+    "large":    {"font_size": 28, "color": "white", "bg": "black", "position": "bottom"},
+    "standard": {"font_size": 20, "color": "white", "bg": "black", "position": "bottom"},
+    "yellow":   {"font_size": 24, "color": "yellow", "bg": "black", "position": "bottom"},
+    "top":      {"font_size": 24, "color": "white", "bg": "black", "position": "top"},
+}
+_COLOR_HEX = {"white": "FFFFFF", "yellow": "FFFF00", "black": "000000",
+              "red": "FF0000", "green": "00FF00", "cyan": "00FFFF"}
+
+def _ass_color(name: str, alpha: str = "00") -> str:
+    """顏色名/#RRGGBB → ASS &HAABBGGRR。"""
+    hexv = _COLOR_HEX.get((name or "").lower(),
+                          (name or "FFFFFF").lstrip("#").upper())
+    if not re.fullmatch(r"[0-9A-F]{6}", hexv):
+        hexv = "FFFFFF"
+    return f"&H{alpha}{hexv[4:6]}{hexv[2:4]}{hexv[0:2]}"
+
+def subtitle_force_style(pro: ProOptions) -> str:
+    """燒入字幕 force_style：字體大小/顏色/底色/位置。"""
+    style = SUBTITLE_STYLES.get(pro.sub_style, SUBTITLE_STYLES["large"])
+    size = pro.sub_font_size or style["font_size"]
+    color = pro.sub_color or style["color"]
+    bg = pro.sub_bg or style["bg"]
+    pos = pro.sub_position or style["position"]
+    align = {"bottom": 2, "top": 8, "middle": 5}.get(pos, 2)
+    return (f"FontSize={size},PrimaryColour={_ass_color(color)},"
+            f"BackColour={_ass_color(bg, '80')},BorderStyle=3,Outline=2,"
+            f"Alignment={align},MarginV=24,Bold=1")
+
+def shift_srt_text(text: str, offset: float) -> str:
+    """SRT 全部時間戳偏移 offset 秒（唔會變負數）。"""
+    def shift(m):
+        h, mi, sec, ms = (int(m.group(1)), int(m.group(2)),
+                          int(m.group(3)), int(m.group(4)))
+        t = max(h * 3600 + mi * 60 + sec + ms / 1000 + offset, 0.0)
+        total_ms = int(round(t * 1000))
+        return (f"{total_ms//3600000:02d}:{total_ms//60000%60:02d}:"
+                f"{total_ms//1000%60:02d},{total_ms%1000:03d}")
+    return re.sub(r"(\d+):(\d{2}):(\d{2})[,.](\d{3})", shift, text)
+
+def extract_subtitle_srt(job: Job, stream_index: int, out: Path,
+                         offset: float = 0.0) -> Path | None:
+    """抽一條文字字幕做 SRT，可同時偏移時間。失敗回 None。"""
+    if not FFMPEG or not job.inputs:
+        return None
+    out.parent.mkdir(parents=True, exist_ok=True)
+    r = subprocess.run([FFMPEG, "-hide_banner", "-y", "-i", str(job.inputs[0]),
+                        "-map", f"0:{stream_index}", "-c:s", "srt", str(out)],
+                       capture_output=True, text=True, timeout=300)
+    if r.returncode != 0 or not out.exists() or not out.stat().st_size:
+        return None
+    if offset:
+        out.write_text(shift_srt_text(
+            out.read_text(encoding="utf-8", errors="ignore"), offset),
+            encoding="utf-8")
+    return out
+
+def detect_silences(job: Job, noise: str = "-40dB",
+                    min_seconds: float = 1.0) -> list[tuple[float, float]]:
+    """靜音偵測：回傳 [(開始秒, 結束秒), ...] 長靜音段。"""
+    if not FFMPEG or not job.inputs or not job.audio_tracks():
+        return []
+    cmd = [FFMPEG, "-hide_banner", "-i", str(job.inputs[0]),
+           "-map", f"0:{job.audio_tracks()[0]['index']}",
+           "-af", f"silencedetect=noise={noise}:d={min_seconds}",
+           "-f", "null", "-"]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
+    except Exception:
+        return []
+    starts = [float(x) for x in re.findall(r"silence_start:\s*([\d.]+)", r.stderr)]
+    ends = [float(x) for x in re.findall(r"silence_end:\s*([\d.]+)", r.stderr)]
+    pairs = list(zip(starts, ends))
+    if len(starts) > len(ends) and job.duration:  # 靜音到片尾
+        pairs.append((starts[-1], job.duration))
+    return [(a, b) for a, b in pairs if b - a >= min_seconds * 0.9]
+
+def keep_segments(duration: float, silences: list[tuple[float, float]],
+                  pad: float = 0.15) -> list[tuple[float, float]]:
+    """由靜音段計出保留段（前後留少少呼吸位，唔會剪得太貼）。"""
+    segments, cursor = [], 0.0
+    for a, b in sorted(silences):
+        a2, b2 = max(a + pad, cursor), max(b - pad, a + pad)
+        if a2 > cursor + 0.05:
+            segments.append((cursor, min(a2, duration)))
+        cursor = max(cursor, min(b2, duration))
+    if duration - cursor > 0.05:
+        segments.append((cursor, duration))
+    return segments or [(0.0, duration)]
+
+def trim_silence_file(job: Job, out: Path,
+                      silences: list[tuple[float, float]]) -> Path | None:
+    """剪走靜音段，輸出統一規格 MKV（H.264+AAC 全音軌）。"""
+    if not FFMPEG or not job.inputs or not silences:
+        return None
+    segments = keep_segments(job.duration, silences)
+    if len(segments) == 1 and segments[0][0] == 0 and \
+            abs(segments[0][1] - job.duration) < 0.2:
+        return None
+    audios = job.chosen_audio() or job.audio_tracks()
+    fc, maps = [], []
+    for i, (a, b) in enumerate(segments):
+        fc.append(f"[0:v]trim=start={a}:end={b},setpts=PTS-STARTPTS[v{i}]")
+        for j, track in enumerate(audios):
+            fc.append(f"[0:{track['index']}]atrim=start={a}:end={b},"
+                      f"asetpts=PTS-STARTPTS[a{j}_{i}]")
+    fc.append("".join(f"[v{i}]" for i in range(len(segments)))
+              + f"concat=n={len(segments)}:v=1:a=0[vout]")
+    for j in range(len(audios)):
+        fc.append("".join(f"[a{j}_{i}]" for i in range(len(segments)))
+                  + f"concat=n={len(segments)}:v=0:a=1[aout{j}]")
+    cmd = [FFMPEG, "-hide_banner", "-y", "-i", str(job.inputs[0]),
+           "-filter_complex", ";".join(fc), "-map", "[vout]"]
+    for j in range(len(audios)):
+        cmd += ["-map", f"[aout{j}]"]
+    enc = pick_encoder("libx264", "h264") or "libx264"
+    cmd += ["-c:v", enc, "-preset", "veryfast", "-crf", "18",
+            "-c:a", "aac", "-b:a", "192k", str(out)]
+    out.parent.mkdir(parents=True, exist_ok=True)
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=3600)
+    return out if r.returncode == 0 and out.exists() and out.stat().st_size else None
+
+def _spec_signature(job: Job) -> tuple:
+    v = next((x for x in job.streams if x.get("codec_type") == "video"), {})
+    return (v.get("codec_name"), v.get("width"), v.get("height"),
+            tuple(a.get("codec_name") for a in job.audio_tracks()),
+            tuple(s.get("codec_name") for s in job.subtitle_tracks()))
+
+def _chapters_metadata(jobs: list[Job], durations: list[float]) -> str:
+    """ffmetadata 章節：每段一個章節，段內原章節一併保留（時間平移）。"""
+    lines = [";FFMETADATA1", "title=合併影片"]
+    offset = 0.0
+    for job, dur in zip(jobs, durations):
+        marks = [(0.0, job.label)]
+        for ch in job.chapters:
+            marks.append((float(ch.get("start_time") or 0),
+                          (ch.get("tags") or {}).get("title") or "章節"))
+        marks.sort()
+        for i, (start, title) in enumerate(marks):
+            end = marks[i + 1][0] if i + 1 < len(marks) else dur
+            if end <= start:
+                continue
+            lines += ["[CHAPTER]", "TIMEBASE=1/1000",
+                      f"START={int((offset + start) * 1000)}",
+                      f"END={int((offset + end) * 1000)}",
+                      f"title={title}"]
+        offset += dur
+    return "\n".join(lines) + "\n"
+
+def merge_jobs(jobs: list[Job], out_dir: Path, preset: str = "universal",
+               label: str = "合併影片", fast: bool | None = None,
+               progress=None, pro: ProOptions | None = None) -> Result:
+    """合併模式：同規格 stream copy 快速合併；唔同規格統一轉碼再合併。
+    章節保留（每段一個章節＋段內原章節）。"""
+    pro = pro or ProOptions()
+    if len(jobs) < 2:
+        return Result(jobs[0] if jobs else Job(label, []), None, False,
+                      "合併至少要揀兩個標題或檔案。")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    same_spec = len({_spec_signature(j) for j in jobs}) == 1
+    use_fast = same_spec if fast is None else (fast and same_spec)
+    ext = ".mkv" if use_fast else PRESETS[preset][1]
+    out = unique_path(out_dir / f"{sanitize(label)}{ext}")
+    warnings = []
+    with tempfile.TemporaryDirectory(prefix="dtv-merge-") as td:
+        td = Path(td)
+        if use_fast:
+            parts = [p for j in jobs for p in j.inputs]
+            durations = [j.effective_duration or j.duration for j in jobs]
+            warnings.append("同規格快速合併（stream copy，零畫質損失）。")
+        else:
+            parts, durations = [], []
+            sub_pro = ProOptions(**{**pro.__dict__, "record_history": False,
+                                    "remove_silence": False})
+            for i, job in enumerate(jobs):
+                if progress:
+                    progress(i / len(jobs), f"合併前統一規格 {i+1}/{len(jobs)}：{job.label}")
+                r = convert(job, preset, td, "cpu", None, None, True, sub_pro)
+                if not r.ok or not r.output:
+                    return Result(job, None, False,
+                                  f"合併失敗：第 {i+1} 段「{job.label}」轉換唔成功。{r.message}",
+                                  warnings + r.warnings)
+                part = r.output
+                if part.suffix.lower() == ".mp4":
+                    # MP4 直接 concat 會有時間戳空隙，轉 TS 中間檔再合併最穩
+                    ts_part = td / f"part{i}.ts"
+                    remux = subprocess.run(
+                        [FFMPEG, "-hide_banner", "-y", "-i", str(part),
+                         "-map", "0", "-c", "copy",
+                         "-bsf:v", "h264_mp4toannexb", str(ts_part)],
+                        capture_output=True, text=True, timeout=600)
+                    if remux.returncode == 0 and ts_part.exists():
+                        part = ts_part
+                parts.append(part)
+                durations.append(float((probe_file(r.output).get("format") or {})
+                                       .get("duration") or 0))
+            warnings.append("唔同規格已統一轉碼合併。")
+        concat = td / "concat.txt"
+        concat.write_text("".join(
+            "file '%s'\n" % str(p.resolve()).replace("'", "'\\''")
+            for p in parts), encoding="utf-8")
+        meta = td / "chapters.ffmeta"
+        meta.write_text(_chapters_metadata(jobs, durations), encoding="utf-8")
+        cmd = [FFMPEG, "-hide_banner", "-y", "-f", "concat", "-safe", "0",
+               "-i", str(concat), "-i", str(meta), "-map", "0",
+               "-map_metadata", "1", "-c", "copy"]
+        if ext == ".mp4":
+            cmd += ["-movflags", "+faststart"]
+        cmd.append(str(out))
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=3600)
+        if r.returncode != 0 or not out.exists() or not out.stat().st_size:
+            # 章節 metadata 唔夾時退回無章節合併，唔好成件事失敗
+            r = subprocess.run([FFMPEG, "-hide_banner", "-y", "-f", "concat",
+                                "-safe", "0", "-i", str(concat),
+                                "-map", "0", "-c", "copy", str(out)],
+                               capture_output=True, text=True, timeout=3600)
+            warnings.append("章節寫入唔成功，已合併但冇章節。")
+    if not out.exists() or not out.stat().st_size:
+        return Result(jobs[0], None, False, "合併失敗，詳情見紀錄。", warnings)
+    dur = float((probe_file(out).get("format") or {}).get("duration") or 0)
+    if pro.record_history:
+        record_history({"source": " + ".join(j.label for j in jobs),
+                        "label": label, "preset": preset,
+                        "output": str(out), "ok": True, "message": out.name})
+    if progress:
+        progress(1.0, f"合併完成 {out.name}")
+    return Result(jobs[0], out, True,
+                  f"{out.name}（{fmt_size(out.stat().st_size)}，{fmt_duration(dur)}）",
+                  warnings)
+
+def estimate_animated_size(seconds: float, width: int, fps: int,
+                           fmt: str = "gif") -> int:
+    """動圖大小粗估（bytes）：畀用戶轉之前有個概念，唔係保證。"""
+    per_frame = width * (width * 9 // 16) * (0.09 if fmt == "gif" else 0.045)
+    return int(seconds * fps * per_frame)
+
+def export_animated(job: Job, out_dir: Path, fmt: str = "gif",
+                    width: int = 480, fps: int = 12) -> Result:
+    """片段匯出 GIF/WebP 動圖（用 job.start/end 揀片段，預設頭 5 秒）。"""
+    if not FFMPEG or not job.inputs:
+        return Result(job, None, False, "未有轉換引擎。")
+    fmt = fmt.lower()
+    if fmt not in ("gif", "webp"):
+        return Result(job, None, False, f"唔支援嘅動圖格式：{fmt}")
+    start = job.start or 0.0
+    end = job.end if job.end > start else min(start + 5, job.duration or start + 5)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = unique_path(out_dir / f"{sanitize(job.label)}.{fmt}")
+    vf = f"fps={fps},scale={width}:-2:flags=lanczos"
+    if fmt == "gif":
+        vf += ",split[a][b];[a]palettegen[p];[b][p]paletteuse"
+    cmd = [FFMPEG, "-hide_banner", "-y", "-ss", str(start),
+           "-i", str(job.inputs[0]), "-t", str(end - start),
+           "-vf", vf, "-an"]
+    if fmt == "webp":
+        cmd += ["-c:v", "libwebp_anim", "-loop", "0", "-q:v", "75"]
+    cmd.append(str(out))
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+    if r.returncode != 0 or not out.exists() or not out.stat().st_size:
+        return Result(job, None, False, f"{fmt.upper()} 匯出失敗。")
+    est = estimate_animated_size(end - start, width, fps, fmt)
+    return Result(job, out, True,
+                  f"{out.name}（{fmt_size(out.stat().st_size)}，預估約 {fmt_size(est)}）")
+
+def export_audio_tracks(job: Job, out_dir: Path, fmt: str = "mp3") -> list[Path]:
+    """音訊工具：每條音軌分軌匯出一個檔。"""
+    made = []
+    if not FFMPEG or not job.inputs:
+        return made
+    out_dir.mkdir(parents=True, exist_ok=True)
+    codec = {"mp3": (pick_encoder("libmp3lame", "mp3") or "libmp3lame", ["-q:a", "2"]),
+             "m4a": ("aac", ["-b:a", "192k"]),
+             "flac": ("flac", [])}.get(fmt, ("aac", ["-b:a", "192k"]))
+    for n, track in enumerate(job.audio_tracks(), 1):
+        lang = (track.get("tags") or {}).get("language") or f"track{n}"
+        out = unique_path(out_dir / f"{sanitize(job.label)}_音軌{n}_{lang}.{fmt}")
+        cmd = [FFMPEG, "-hide_banner", "-y", "-i", str(job.inputs[0])]
+        if job.start:
+            cmd += ["-ss", str(job.start)]
+        if job.end > job.start:
+            cmd += ["-t", str(job.end - job.start)]
+        cmd += ["-map", f"0:{track['index']}", "-vn", "-c:a", codec[0]] \
+            + codec[1] + [str(out)]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
+        if r.returncode == 0 and out.exists() and out.stat().st_size:
+            made.append(out)
+    return made
+
+def waveform_png(job: Job, out: Path, width: int = 1200,
+                 height: int = 240) -> Path | None:
+    """音訊波形圖匯出 PNG（第一條音軌）。"""
+    if not FFMPEG or not job.inputs or not job.audio_tracks():
+        return None
+    out.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [FFMPEG, "-hide_banner", "-y", "-i", str(job.inputs[0]),
+           "-filter_complex",
+           f"[0:{job.audio_tracks()[0]['index']}]showwavespic="
+           f"s={width}x{height}:colors=0x0e7490[wave]",
+           "-map", "[wave]", "-frames:v", "1", str(out)]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+    return out if r.returncode == 0 and out.exists() and out.stat().st_size else None
+
+def _default_disc_roots() -> list[Path]:
+    system = platform.system()
+    if system == "Windows":
+        return [Path(f"{c}:\\") for c in "DEFGHIJKLMNOPQRSTUVWXYZ"]
+    if system == "Darwin":
+        base = Path("/Volumes")
+        return sorted(base.iterdir()) if base.is_dir() else []
+    roots = []
+    for base in (Path("/media") / os.environ.get("USER", ""),
+                 Path("/run/media") / os.environ.get("USER", ""),
+                 Path("/mnt")):
+        if base.is_dir():
+            roots += [p for p in sorted(base.iterdir()) if p.is_dir()]
+    return roots
+
+def find_disc_sources(roots: list[Path] | None = None) -> list[Path]:
+    """搵已掛載嘅光碟（有 VIDEO_TS/MPEGAV/BDMV 嘅位置）。"""
+    found = []
+    for root in (roots if roots is not None else _default_disc_roots()):
+        try:
+            if root.is_dir() and any(
+                    _find_child_dir(root, name)
+                    for name in ("VIDEO_TS", "MPEGAV", "BDMV")):
+                found.append(root)
+        except Exception:
+            continue
+    return found
+
+class DiscWatcher:
+    """光碟插入偵測：定時 poll，回傳新出現嘅光碟（唔自動轉換）。"""
+    def __init__(self, roots: list[Path] | None = None):
+        self.roots = roots
+        self.seen = {str(p) for p in find_disc_sources(roots)}
+    def poll(self) -> list[Path]:
+        now = find_disc_sources(self.roots)
+        new = [p for p in now if str(p) not in self.seen]
+        self.seen = {str(p) for p in now}
+        return new
+
 # ---------------------------------------------------------------- CLI
 def run_cli(args) -> int:
     sources = args.source if isinstance(args.source, list) else [args.source]
@@ -1627,6 +2099,28 @@ def run_cli(args) -> int:
             print(f"  {'✓' if i.status=='done' else '✗'} {i.source}：{i.message}")
         completion_actions(Path(args.output).expanduser() if args.output else Path.home()/"Videos"/"DiscToVideo", pro_from_args(args), "批量佇列完成")
         return 0 if all(i.status == "done" for i in items) else 1
+    if getattr(args, "merge", False):
+        try:
+            require_ffmpeg()
+            all_jobs = []
+            for src in sources:
+                all_jobs += discover(Path(src))
+        except Exception as e:
+            print(f"錯誤：{e}", file=sys.stderr)
+            return 2
+        if getattr(args, "main_only", False) and len(sources) > 1:
+            all_jobs = [max(discover(Path(src)), key=lambda j: j.duration)
+                        for src in sources]
+        apply_track_choices(all_jobs, args)
+        out_dir = Path(args.output).expanduser() if args.output else Path.home() / "Videos" / "DiscToVideo"
+        r = merge_jobs(all_jobs, out_dir, args.preset, args.merge_label,
+                       progress=lambda f, m: print(f"\r{m:<70}", end="", flush=True),
+                       pro=pro_from_args(args))
+        print()
+        for w in r.warnings:
+            print(f"  注意：{w}")
+        print(("  ✓ " if r.ok else "  ✗ ") + r.message)
+        return 0 if r.ok else 1
     if len(sources) > 1 or getattr(args, "queue_file", ""):
         qf = Path(args.queue_file) if args.queue_file else QUEUE_FILE
         items = [QueueItem(source=src, preset=args.preset,
@@ -1664,6 +2158,32 @@ def run_cli(args) -> int:
         for n, t in enumerate(j.subtitle_tracks(), 1):
             print(f"       {track_label(t, n)}")
     apply_track_choices(jobs, args)
+    for j in jobs:
+        if getattr(args, "clip_start", "") or getattr(args, "clip_end", ""):
+            apply_clip(j, args.clip_start, args.clip_end)
+    out_dir_tools = Path(args.output).expanduser() if args.output else Path.home() / "Videos" / "DiscToVideo"
+    if getattr(args, "silence_report", False):
+        for j in jobs:
+            found = detect_silences(j, min_seconds=args.silence_min)
+            print(tr("silence_found", args.lang).format(count=len(found))
+                  if found else tr("silence_none", args.lang))
+            for a, b in found:
+                print(f"  靜音 {fmt_duration(a)} → {fmt_duration(b)}（{b-a:.1f} 秒）")
+        return 0
+    if getattr(args, "gif", False) or getattr(args, "webp", False):
+        fmt = "gif" if args.gif else "webp"
+        r = export_animated(jobs[0], out_dir_tools, fmt, args.anim_width, args.anim_fps)
+        print(("  ✓ " if r.ok else "  ✗ ") + r.message)
+        return 0 if r.ok else 1
+    if getattr(args, "audio_tracks", False):
+        made = export_audio_tracks(jobs[0], out_dir_tools)
+        for m in made:
+            print(f"  ✓ {m.name}")
+        return 0 if made else 1
+    if getattr(args, "waveform", False):
+        out_png = waveform_png(jobs[0], out_dir_tools / f"{sanitize(jobs[0].label)}_波形.png")
+        print(f"  ✓ {out_png}" if out_png else "  ✗ 波形圖匯出失敗")
+        return 0 if out_png else 1
     if getattr(args, "min_minutes", 0):
         jobs = [j for j in jobs if j.duration >= args.min_minutes * 60] or jobs
     if getattr(args, "main_only", False) and jobs:
@@ -1732,7 +2252,15 @@ def pro_from_args(args) -> ProOptions:
         filename_template=args.filename_template,
         export_subtitles=args.export_subtitles, auto_cover=args.auto_cover,
         embed_cover=args.embed_cover, open_when_done=args.open_when_done,
-        notify_when_done=not args.no_notify, sound_when_done=args.done_sound)
+        notify_when_done=not args.no_notify, sound_when_done=args.done_sound,
+        remove_silence=getattr(args, "remove_silence", False),
+        silence_min_seconds=getattr(args, "silence_min", 1.0),
+        sub_style=getattr(args, "sub_style", "large"),
+        sub_font_size=getattr(args, "sub_font_size", 0),
+        sub_color=getattr(args, "sub_color", ""),
+        sub_bg=getattr(args, "sub_bg", ""),
+        sub_position=getattr(args, "sub_position", ""),
+        sub_offset=getattr(args, "sub_offset", 0.0))
 
 # ---------------------------------------------------------------- GUI
 def run_gui() -> int:
@@ -1768,6 +2296,9 @@ def run_gui() -> int:
     smooth_var = tk.BooleanVar(value=cfg.get("smooth", True))
     status_var = tk.StringVar(value=T("step1"))
     mode_var = tk.StringVar(value=normalize_mode(cfg.get("mode")))
+    clip_start_var = tk.StringVar(value="")
+    clip_end_var = tk.StringVar(value="")
+    disc_watch_var = tk.BooleanVar(value=cfg.get("disc_watch", True))
 
     frm = ttk.Frame(root, padding=16)
     frm.pack(fill="both", expand=True)
@@ -1869,6 +2400,26 @@ def run_gui() -> int:
                    command=lambda: settings_io(True)), "export_settings").pack(side="left", padx=6)
     reg(ttk.Button(row2, text=T("import_settings"),
                    command=lambda: settings_io(False)), "import_settings").pack(side="left")
+    crow = ttk.Frame(adv_frame); crow.pack(fill="x", pady=(8, 2))
+    reg(ttk.Label(crow, text=T("clip")), "clip").pack(side="left")
+    reg(ttk.Label(crow, text=T("clip_start")), "clip_start").pack(side="left", padx=(8, 2))
+    ttk.Entry(crow, textvariable=clip_start_var, width=10).pack(side="left")
+    reg(ttk.Label(crow, text=T("clip_end")), "clip_end").pack(side="left", padx=(8, 2))
+    ttk.Entry(crow, textvariable=clip_end_var, width=10).pack(side="left")
+    ttk.Label(crow, text="（進階可填 f250 精確到幀）", foreground="#555").pack(side="left", padx=6)
+    trow = ttk.Frame(adv_frame); trow.pack(fill="x", pady=2)
+    reg(ttk.Button(trow, text=T("merge"), command=lambda: merge_selected()),
+        "merge").pack(side="left")
+    reg(ttk.Button(trow, text=T("silence"), command=lambda: silence_report()),
+        "silence").pack(side="left", padx=6)
+    reg(ttk.Button(trow, text=T("export_gif"), command=lambda: anim_export("gif")),
+        "export_gif").pack(side="left")
+    reg(ttk.Button(trow, text=T("export_webp"), command=lambda: anim_export("webp")),
+        "export_webp").pack(side="left", padx=6)
+    reg(ttk.Button(trow, text=T("audio_tracks"), command=lambda: audio_export()),
+        "audio_tracks").pack(side="left")
+    reg(ttk.Button(trow, text=T("waveform"), command=lambda: waveform_export()),
+        "waveform").pack(side="left", padx=6)
 
 
     # ---------------- 普通模式：大字大掣三步搞掂 ----------------
@@ -1909,6 +2460,13 @@ def run_gui() -> int:
                    command=lambda: output_var.set(
                        filedialog.askdirectory() or output_var.get())),
         "pick_place").pack(side="left")
+    reg(ttk.Label(normal_frame, text=T("clip"), font=("", 13)),
+        "clip").pack(anchor="w", pady=(10, 2))
+    ncrow = ttk.Frame(normal_frame); ncrow.pack(fill="x")
+    reg(ttk.Label(ncrow, text=T("clip_start"), font=("", 13)), "clip_start").pack(side="left")
+    ttk.Entry(ncrow, textvariable=clip_start_var, width=10, font=("", 13)).pack(side="left", padx=4)
+    reg(ttk.Label(ncrow, text=T("clip_end"), font=("", 13)), "clip_end").pack(side="left", padx=(10, 0))
+    ttk.Entry(ncrow, textvariable=clip_end_var, width=10, font=("", 13)).pack(side="left", padx=4)
     reg(ttk.Label(normal_frame, text=T("simple_step3"), font=("", 16, "bold")),
         "simple_step3").pack(anchor="w", pady=(14, 6))
     bar_normal = ttk.Progressbar(normal_frame, maximum=1.0)
@@ -2088,6 +2646,13 @@ def run_gui() -> int:
         "open_when_done": tk.BooleanVar(value=False),
         "notify_when_done": tk.BooleanVar(value=True),
         "sound_when_done": tk.BooleanVar(value=False),
+        "remove_silence": tk.BooleanVar(value=False),
+        "sub_style": tk.StringVar(value="large"),
+        "sub_font_size": tk.StringVar(value=""),
+        "sub_color": tk.StringVar(value=""),
+        "sub_bg": tk.StringVar(value=""),
+        "sub_position": tk.StringVar(value=""),
+        "sub_offset": tk.StringVar(value="0"),
     }
 
     def open_pro():
@@ -2143,6 +2708,14 @@ def run_gui() -> int:
         check("只轉主片（跳過選單/預告/花絮）", "main_only")
         check("按章節分割成多個檔案", "split_chapters")
         entry("只轉預覽片段秒數（留空=全片）", "preview")
+        section("靜音同字幕樣式")
+        check("自動剪走長靜音段", "remove_silence")
+        combo("燒入字幕樣式", "sub_style", list(SUBTITLE_STYLES))
+        entry("字幕字體大小（留空=樣式預設）", "sub_font_size")
+        entry("字幕顏色（white/yellow/#RRGGBB）", "sub_color")
+        entry("字幕底色", "sub_bg")
+        combo("字幕位置", "sub_position", ["", "bottom", "top", "middle"])
+        entry("字幕時間偏移秒（正=延後）", "sub_offset")
         section("檔案同驗證")
         entry("影片標題（元資料）", "meta_title")
         entry("年份", "meta_year")
@@ -2156,6 +2729,9 @@ def run_gui() -> int:
         check("完成音效", "sound_when_done")
         check("全片解碼驗證 + SHA-256 報告", "verify")
         check("完成後彈出光碟", "eject")
+        ttk.Checkbutton(body, text=T("disc_watch"),
+                        variable=disc_watch_var).grid(
+            row=r, column=0, columnspan=2, sticky="w", pady=2); r += 1
         ttk.Button(body, text="完成", command=win.destroy).grid(
             row=r+1, column=0, columnspan=2, pady=16)
 
@@ -2188,7 +2764,14 @@ def run_gui() -> int:
             embed_cover=pro_vars["embed_cover"].get(),
             open_when_done=pro_vars["open_when_done"].get(),
             notify_when_done=pro_vars["notify_when_done"].get(),
-            sound_when_done=pro_vars["sound_when_done"].get())
+            sound_when_done=pro_vars["sound_when_done"].get(),
+            remove_silence=pro_vars["remove_silence"].get(),
+            sub_style=pro_vars["sub_style"].get(),
+            sub_font_size=num("sub_font_size", int, 0),
+            sub_color=pro_vars["sub_color"].get().strip(),
+            sub_bg=pro_vars["sub_bg"].get().strip(),
+            sub_position=pro_vars["sub_position"].get(),
+            sub_offset=num("sub_offset", float, 0.0))
 
     log = tk.Text(adv_frame, height=6, font=("", 10))
     log.pack(fill="both", expand=True, pady=(8, 0))
@@ -2300,6 +2883,13 @@ def run_gui() -> int:
             jobs = [max(jobs, key=lambda j: j.duration)]
         if not simple and pro_vars["main_only"].get() and jobs:
             jobs = [max(jobs, key=lambda j: j.duration)]
+        if clip_start_var.get().strip() or clip_end_var.get().strip():
+            try:
+                for job in jobs:
+                    apply_clip(job, clip_start_var.get(), clip_end_var.get())
+            except ValueError as e:
+                status_var.set(str(e))
+                return
         state["cancel"] = threading.Event()
         state["busy"] = True
         start_btn.state(["disabled"]); start_btn_normal.state(["disabled"])
@@ -2352,6 +2942,79 @@ def run_gui() -> int:
                     eject_disc()
 
         threading.Thread(target=work, daemon=True).start()
+
+    def _first_job():
+        if not state["jobs"]:
+            status_var.set(T("step1"))
+            return None
+        job = state["jobs"][0]
+        if clip_start_var.get().strip() or clip_end_var.get().strip():
+            apply_clip(job, clip_start_var.get(), clip_end_var.get())
+        return job
+
+    def merge_selected():
+        sel = list(listbox.curselection())
+        jobs = [state["jobs"][i] for i in sel] or state["jobs"]
+        if len(jobs) < 2:
+            messagebox.showinfo(APP_NAME, "合併至少要揀兩個標題。")
+            return
+        def work():
+            r = merge_jobs(jobs, Path(output_var.get()), preset_var.get(),
+                           pro=build_pro())
+            root.after(0, lambda: (status_var.set(r.message), say(r.message)))
+        threading.Thread(target=work, daemon=True).start()
+
+    def silence_report():
+        job = _first_job()
+        if not job:
+            return
+        def work():
+            found = detect_silences(job)
+            text = (tr("silence_found", lang).format(count=len(found)) + "\n"
+                    + "\n".join(f"{fmt_duration(a)} → {fmt_duration(b)}"
+                                 for a, b in found)) if found else tr("silence_none", lang)
+            root.after(0, lambda: messagebox.showinfo(APP_NAME, text))
+        threading.Thread(target=work, daemon=True).start()
+
+    def anim_export(fmt):
+        job = _first_job()
+        if not job:
+            return
+        def work():
+            r = export_animated(job, Path(output_var.get()), fmt)
+            root.after(0, lambda: (status_var.set(r.message), say(r.message)))
+        threading.Thread(target=work, daemon=True).start()
+
+    def audio_export():
+        job = _first_job()
+        if not job:
+            return
+        def work():
+            made = export_audio_tracks(job, Path(output_var.get()))
+            root.after(0, lambda: status_var.set(
+                f"音軌分軌完成 {len(made)} 個檔案。"))
+        threading.Thread(target=work, daemon=True).start()
+
+    def waveform_export():
+        job = _first_job()
+        if not job:
+            return
+        out_png = waveform_png(job, Path(output_var.get())
+                               / f"{sanitize(job.label)}_波形.png")
+        status_var.set(f"波形圖：{out_png}" if out_png else "波形圖匯出失敗。")
+
+    # 光碟插入偵測：定時檢查，偵測到先問，唔自動轉換
+    watcher = DiscWatcher()
+    def watch_disc():
+        if disc_watch_var.get() and not state["busy"]:
+            new = watcher.poll()
+            if new:
+                if messagebox.askyesno(APP_NAME, T("disc_detected")):
+                    source_var.set(str(new[0]))
+                    scan()
+                    status_var.set(T("disc_detected"))
+        root.after(5000, watch_disc)
+    root.after(5000, watch_disc)
 
     set_mode(mode_var.get())
     if not FFMPEG or not FFPROBE:
@@ -2434,6 +3097,25 @@ def main() -> int:
     ap.add_argument("--resume", default="", metavar="佇列檔", help="續跑未完成嘅批量佇列")
     ap.add_argument("--thumbnails", default="", metavar="資料夾", help="偵測時抽標題縮圖去指定資料夾")
     ap.add_argument("--lang", choices=list(LANGS), default="zh-Hant", help="介面語言")
+    ap.add_argument("--clip-start", default="", metavar="分:秒|f幀", help="片段開始（如 1:30 或 f250）")
+    ap.add_argument("--clip-end", default="", metavar="分:秒|f幀", help="片段結束")
+    ap.add_argument("--merge", action="store_true", help="多來源/多標題合併成一條影片（章節保留）")
+    ap.add_argument("--merge-label", default="合併影片", help="合併輸出名")
+    ap.add_argument("--remove-silence", action="store_true", help="自動剪走長靜音段")
+    ap.add_argument("--silence-min", type=float, default=1.0, metavar="秒", help="靜音段最短秒數")
+    ap.add_argument("--silence-report", action="store_true", help="只列出靜音段唔轉換")
+    ap.add_argument("--sub-style", choices=list(SUBTITLE_STYLES), default="large", help="燒入字幕樣式")
+    ap.add_argument("--sub-font-size", type=int, default=0, help="燒入字幕字體大小（0=樣式預設）")
+    ap.add_argument("--sub-color", default="", help="字幕顏色 white/yellow/#RRGGBB")
+    ap.add_argument("--sub-bg", default="", help="字幕底色")
+    ap.add_argument("--sub-position", choices=["", "bottom", "top", "middle"], default="", help="字幕位置")
+    ap.add_argument("--sub-offset", type=float, default=0.0, metavar="秒", help="字幕時間偏移（正=延後）")
+    ap.add_argument("--gif", action="store_true", help="匯出 GIF 動圖（用 --clip-start/end 揀片段）")
+    ap.add_argument("--webp", action="store_true", help="匯出 WebP 動圖")
+    ap.add_argument("--anim-width", type=int, default=480, help="動圖寬度")
+    ap.add_argument("--anim-fps", type=int, default=12, help="動圖幀率")
+    ap.add_argument("--audio-tracks", action="store_true", help="每條音軌分軌匯出 MP3")
+    ap.add_argument("--waveform", action="store_true", help="匯出音訊波形圖 PNG")
     ap.add_argument("--setup-ffmpeg", action="store_true",
                     help="自動下載安裝 FFmpeg 引擎（首次使用）")
     ap.add_argument("--version", action="version", version=f"{APP_NAME} {VERSION}")

@@ -121,3 +121,6 @@ pyinstaller --onefile --windowed --name DiscToVideo disc_to_video.py
 3. 撳「▶ 一鍵轉換」，等完成提示；聲音同字幕自動揀最好，只轉主片
 
 **進階模式**：音軌字幕逐條揀、字幕 OCR、專業設定（畫質/檔案大小/濾鏡/HDR/音量/章節）、批量佇列管理、診斷報告，全部喺晒度。
+
+## v2.3 新功能
+片段剪輯、合併模式（章節保留）、靜音偵測同自動剪走、燒入字幕樣式（大字易讀）同時間偏移、GIF/WebP 動圖匯出、音軌分軌同波形圖、光碟插入自動偵測提示。CLI 例：`--clip-start 1:30 --clip-end 2:00`、`--merge`、`--silence-report`、`--remove-silence`、`--sub-style large --sub-offset 0.5`、`--gif`、`--audio-tracks`、`--waveform`。

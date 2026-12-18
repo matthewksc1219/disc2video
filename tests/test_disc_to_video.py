@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""DiscToVideo v2.2 自動化測試：模擬光碟實測，全部用真 FFmpeg 轉換驗證。
+"""DiscToVideo v2.3 自動化測試：模擬光碟實測，全部用真 FFmpeg 轉換驗證。
 用法：python3 tests/test_disc_to_video.py（約 1-2 分鐘）"""
 import json, subprocess, sys, tempfile
 from pathlib import Path
@@ -276,6 +276,117 @@ check("v2.2 三語字串", all(all(d.STRINGS[k].get(l) for l in d.LANGS) for k i
       ("preflight_title", "preflight_simple", "preflight_space_warn",
        "history", "rerun", "export_subs", "auto_cover", "done_open_folder",
        "done_notify", "done_sound", "export_settings", "import_settings")),
+      f"共 {len(d.STRINGS)} 個字串")
+
+
+# 19) v2.3 片段剪輯：時間解析 + 剪輯時長
+check("時間規格解析", d.parse_time_spec("1:30") == 90 and
+      abs(d.parse_time_spec("f250", 25) - 10) < 0.01 and
+      d.parse_time_spec("90.5") == 90.5)
+job = d.discover(pal)[0]
+d.apply_clip(job, "0:01", "0:03")
+job.selected_subs = set()
+r = d.convert(job, "universal", out, hw_mode="cpu")
+dur = float(probe(r.output)["format"]["duration"])
+check("片段剪輯時長約2秒", r.ok and 1.7 < dur < 2.4, f"{dur:.2f}s")
+
+# 20) v2.3 合併：同規格快速 + 章節保留；唔同規格轉碼合併
+seg1 = src / "seg1.mkv"; seg2 = src / "seg2.mkv"
+for path, freq in ((seg1, 440), (seg2, 660)):
+    run([FF, "-y", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25:duration=2",
+         "-f", "lavfi", "-i", f"sine=frequency={freq}:duration=2",
+         "-c:v", "libx264", "-c:a", "aac", "-t", "2", str(path)])
+r = d.merge_jobs([d.discover(seg1)[0], d.discover(seg2)[0]], out,
+                 label="合併測試", pro=d.ProOptions(record_history=False))
+info = json.loads(subprocess.run(
+    [d.FFPROBE, "-v", "quiet", "-print_format", "json", "-show_format",
+     "-show_chapters", str(r.output)], capture_output=True, text=True).stdout)
+dur = float(info["format"]["duration"])
+check("合併時長約4秒+章節", r.ok and 3.6 < dur < 4.4 and
+      len(info.get("chapters") or []) >= 2,
+      f"{dur:.2f}s 章節 {len(info.get('chapters') or [])} {r.warnings}")
+seg3 = src / "seg3.mp4"
+run([FF, "-y", "-f", "lavfi", "-i", "testsrc=size=640x360:rate=30:duration=2",
+     "-f", "lavfi", "-i", "sine=duration=2", "-c:v", "libx264",
+     "-c:a", "aac", "-t", "2", str(seg3)])
+r = d.merge_jobs([d.discover(seg1)[0], d.discover(seg3)[0]], out,
+                 label="合併轉碼", pro=d.ProOptions(record_history=False))
+dur = float(probe(r.output)["format"]["duration"])
+check("唔同規格轉碼合併", r.ok and 3.6 < dur < 4.4, f"{dur:.2f}s")
+
+# 21) v2.3 靜音偵測 + 自動剪走
+sil = src / "silence.mkv"
+run([FF, "-y", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25:duration=6",
+     "-f", "lavfi", "-i",
+     r"aevalsrc=if(lt(t\,2)+gt(t\,4)\,sin(2*PI*440*t)\,0):s=44100:d=6",
+     "-c:v", "libx264", "-c:a", "aac", "-t", "6", str(sil)])
+job = d.discover(sil)[0]
+found = d.detect_silences(job, min_seconds=1.0)
+check("靜音段偵測", len(found) >= 1 and found[0][0] < 2.6 and found[0][1] > 3.4,
+      str(found))
+r = d.convert(job, "universal", out, hw_mode="cpu",
+              pro=d.ProOptions(remove_silence=True, record_history=False))
+dur = float(probe(r.output)["format"]["duration"])
+check("自動剪走靜音後變短", r.ok and dur < 5.2, f"6s→{dur:.2f}s")
+
+# 22) v2.3 字幕樣式 + 偏移
+style = d.subtitle_force_style(d.ProOptions(sub_style="large"))
+check("字幕大字樣式", "FontSize=28" in style and "Alignment=2" in style, style)
+shifted = d.shift_srt_text("1\n00:00:01,000 --> 00:00:02,000\nHi\n", 1.5)
+check("字幕偏移文字", "00:00:02,500 --> 00:00:03,500" in shifted, shifted.strip())
+job = d.discover(pal)[0]
+job.selected_audio = {job.audio_tracks()[0]["index"]}
+job.selected_subs = {job.subtitle_tracks()[1]["index"]}
+job.subtitle_mode = "keep"
+r = d.convert(job, "universal", out, hw_mode="cpu",
+              pro=d.ProOptions(sub_offset=1.0, record_history=False))
+subs = [x for x in probe(r.output)["streams"] if x["codec_type"] == "subtitle"]
+extracted = out / "offset_check.srt"
+run([FF, "-y", "-i", str(r.output), "-map", "0:s:0", "-c:s", "srt",
+     str(extracted)])
+cue = extracted.read_text(encoding="utf-8", errors="ignore")
+check("字幕偏移生效", r.ok and subs and "00:00:01,5" in cue.replace(".", ","),
+      cue.replace(chr(10), " ")[:80])
+job = d.discover(pal)[0]
+job.selected_subs = {job.subtitle_tracks()[1]["index"]}
+job.subtitle_mode = "burn"
+r = d.convert(job, "universal", out, hw_mode="cpu",
+              pro=d.ProOptions(sub_style="yellow", record_history=False))
+check("文字字幕樣式燒入", r.ok and r.output.exists(), r.message)
+
+# 23) v2.3 動圖匯出 GIF/WebP + 大小預估
+job = d.discover(seg1)[0]
+d.apply_clip(job, "0", "2")
+r = d.export_animated(job, out, "gif", width=240, fps=10)
+check("GIF匯出可讀", r.ok and r.output.read_bytes()[:6] in (b"GIF89a", b"GIF87a"),
+      r.message)
+r = d.export_animated(job, out, "webp", width=240, fps=10)
+check("WebP匯出可讀", r.ok and r.output.read_bytes()[:4] == b"RIFF", r.message)
+check("動圖大小預估", d.estimate_animated_size(2, 480, 12, "gif") > 0)
+
+# 24) v2.3 音訊工具：分軌 + 波形
+job = d.discover(pal)[0]
+made = d.export_audio_tracks(job, out)
+check("音軌分軌數=2", len(made) == 2 and all(m.stat().st_size for m in made),
+      str([m.name for m in made]))
+wave = d.waveform_png(job, out / "wave.png")
+check("波形PNG", wave is not None and wave.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n")
+
+# 25) v2.3 光碟插入偵測（模擬掛載）
+fake_disc = TMP / "FAKEDISC"; (fake_disc / "VIDEO_TS").mkdir(parents=True)
+watcher = d.DiscWatcher(roots=[TMP / "nodisc"])
+check("光碟偵測新插入", watcher.poll() == [] and
+      d.find_disc_sources([fake_disc]) == [fake_disc])
+watcher2 = d.DiscWatcher(roots=[])
+watcher2.roots = [fake_disc]
+check("Watcher回報新光碟", watcher2.poll() == [fake_disc] and watcher2.poll() == [])
+
+# 26) v2.3 新字串三語齊全
+check("v2.3 三語字串", all(all(d.STRINGS[k].get(l) for l in d.LANGS) for k in
+      ("clip", "clip_start", "clip_end", "merge", "silence", "remove_silence",
+       "sub_style", "sub_offset", "export_gif", "export_webp", "audio_tracks",
+       "waveform", "disc_detected", "disc_watch", "anim_estimate",
+       "merge_done", "silence_none", "silence_found")),
       f"共 {len(d.STRINGS)} 個字串")
 
 
