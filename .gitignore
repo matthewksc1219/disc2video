@@ -1,0 +1,12 @@
+# Downloaded at build time by packaging/fetch_codecs.py — never commit binaries
+packaging/bundled-tools/
+packaging/.codec-downloads/
+.build-venv/
+build/
+dist/
+__pycache__/
+*.partial
+tools/
+packaging/icon.png
+packaging/icon.ico
+packaging/icon.icns
