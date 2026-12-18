@@ -45,7 +45,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 APP_NAME = "DiscToVideo 影片光碟轉檔"
-VERSION = "2.1.0"
+VERSION = "2.2.0"
 
 VIDEO_EXTS = {".vob", ".mpg", ".mpeg", ".dat", ".m2ts", ".mts", ".ts",
               ".mp4", ".mkv", ".mov", ".avi", ".wmv", ".flv", ".webm",
@@ -158,6 +158,25 @@ STRINGS = {
  "card_archive": {"zh-Hant": "💾 收藏原版（最大檔案）", "zh-Hans": "💾 收藏原版（最大文件）", "en": "💾 Archive original (largest)"},
  "card_audio": {"zh-Hant": "🎵 只抽聲音", "zh-Hans": "🎵 只抽声音", "en": "🎵 Audio only"},
  "chapters": {"zh-Hant": "章節", "zh-Hans": "章节", "en": "chapters"},
+ "preflight_title": {"zh-Hant": "轉換前睇一睇", "zh-Hans": "转换前看一看", "en": "Before you convert"},
+ "preflight_simple": {"zh-Hant": "預計約 {size}，約 {minutes} 分鐘完成。聲音同字幕會自動揀好。",
+                      "zh-Hans": "预计约 {size}，约 {minutes} 分钟完成。声音和字幕会自动选好。",
+                      "en": "About {size}, roughly {minutes} min. Audio and subtitles are automatic."},
+ "preflight_space_warn": {"zh-Hant": "⚠️ 儲存空間可能唔夠，請先清理或者揀另一個位置。",
+                          "zh-Hans": "⚠️ 存储空间可能不够，请先清理或选另一个位置。",
+                          "en": "⚠️ Storage may be too low. Free up space or choose another location."},
+ "preflight_full": {"zh-Hant": "完整預檢報告", "zh-Hans": "完整预检报告", "en": "Full preflight report"},
+ "history": {"zh-Hant": "最近轉換", "zh-Hans": "最近转换", "en": "Recent conversions"},
+ "history_empty": {"zh-Hant": "未有轉換紀錄。", "zh-Hans": "还没有转换记录。", "en": "No conversions yet."},
+ "rerun": {"zh-Hant": "重新轉換", "zh-Hans": "重新转换", "en": "Convert again"},
+ "export_subs": {"zh-Hant": "字幕另存 SRT/VTT", "zh-Hans": "字幕另存 SRT/VTT", "en": "Save subtitles as SRT/VTT"},
+ "auto_cover": {"zh-Hant": "自動封面圖", "zh-Hans": "自动封面图", "en": "Automatic cover art"},
+ "done_open_folder": {"zh-Hant": "完成後自動開資料夾", "zh-Hans": "完成后自动开文件夹", "en": "Open folder when done"},
+ "done_notify": {"zh-Hant": "完成通知", "zh-Hans": "完成通知", "en": "Completion notification"},
+ "done_sound": {"zh-Hant": "完成音效", "zh-Hans": "完成音效", "en": "Completion sound"},
+ "export_settings": {"zh-Hant": "匯出設定", "zh-Hans": "导出设定", "en": "Export settings"},
+ "import_settings": {"zh-Hant": "匯入設定", "zh-Hans": "导入设定", "en": "Import settings"},
+ "smart_name": {"zh-Hant": "智能檔名（光碟名＋日期＋用途）", "zh-Hans": "智能文件名（光盘名＋日期＋用途）", "en": "Smart filename (disc + date + use)"},
 }
 PRESET_NAMES = {
  "universal": {"zh-Hant": "一鍵通用 MP4（推薦）", "zh-Hans": "一键通用 MP4（推荐）", "en": "Universal MP4 (recommended)"},
@@ -385,6 +404,7 @@ class Job:
     end: float = 0.0             # 片段終點（秒），0=到尾
     is_main: bool = False        # 主片自動識別（最長標題）
     ocr_srt: Path | None = None  # OCR 產生嘅文字字幕檔（內部用）
+    source_label: str = ""       # 光碟標籤/資料夾名（智能檔名用）
 
     @property
     def effective_duration(self) -> float:
@@ -562,6 +582,9 @@ def _mark_main(jobs: list[Job]) -> list[Job]:
     """主片自動識別：最長標題標記為主片。"""
     if jobs:
         max(jobs, key=lambda j: j.duration).is_main = True
+        for j in jobs:
+            if not j.source_label:
+                j.source_label = re.sub(r"_(標題|片段)\d+$|_主影片$", "", j.label)
     return jobs
 
 def chapter_lines(job: Job) -> list[str]:
@@ -742,7 +765,14 @@ class ProOptions:
     meta_title: str = ""
     meta_year: str = ""
     meta_genre: str = ""
-    filename_template: str = "{title}"  # 可用 {title} {preset} {date}
+    filename_template: str = "{title}_{date}_{preset}"  # 智能檔名，可用 {title} {preset} {date}
+    export_subtitles: str = ""   # "" / srt / vtt / both：文字字幕另存
+    auto_cover: bool = False     # 抽代表幀做封面（避黑幀）另存 jpg
+    embed_cover: bool = False    # 封面嵌入 MP4/MKV
+    open_when_done: bool = False
+    notify_when_done: bool = True
+    sound_when_done: bool = False
+    record_history: bool = True
 
 def detect_crop(job: Job) -> str:
     """抽中段畫面偵測黑邊，回傳 crop=W:H:X:Y 或空字串。"""
@@ -758,6 +788,268 @@ def detect_crop(job: Job) -> str:
         return found[-1] if found else ""
     except Exception:
         return ""
+
+# ---------------------------------------------------------------- v2.2 預檢/智能檔名/字幕匯出/封面/歷史/設定
+import datetime as _datetime
+
+def render_filename(template: str, job: Job, preset: str,
+                    date: str | None = None) -> str:
+    """智能檔名範本：{title}=光碟標籤或標題、{preset}、{date}。
+    未知佔位符原樣保留唔好爆錯；結果經 sanitize，重名由 unique_path 加序號。"""
+    title = job.source_label or job.label
+    values = {"title": sanitize(title), "preset": preset,
+              "date": date or _datetime.date.today().isoformat(),
+              "label": sanitize(job.label)}
+    def repl(m):
+        return values.get(m.group(1), m.group(0))
+    return sanitize(re.sub(r"\{(\w+)\}", repl, template or "{title}"))
+
+# 各預設約略總碼率 kbps（估算用，唔係保證）
+_PRESET_KBPS = {"universal": 2600, "compatible": 1500, "hevc": 1600,
+                "av1": 1100, "iphone": 2800, "android": 2800, "tv": 4500,
+                "whatsapp": 1100, "youtube": 8000, "audio": 192}
+
+def estimate_output_size(job: Job, preset: str,
+                         pro: ProOptions | None = None) -> int:
+    pro = pro or ProOptions()
+    if pro.target_size_mb:
+        return int(pro.target_size_mb * 1024 * 1024)
+    if preset == "archive":
+        return job.size
+    dur = job.effective_duration or job.duration
+    if not dur:
+        return max(job.size // 2, 1024 * 1024)
+    kbps = _PRESET_KBPS.get(preset, 2600)
+    if pro.quality is not None and preset != "audio":
+        kbps = int(kbps * max(0.35, min(2.5, 2 ** ((18 - pro.quality) / 6))))
+    audio_extra = 192 * max(len(job.chosen_audio()) - 1, 0) if preset != "audio" else 0
+    return int((kbps + audio_extra) * 1000 / 8 * dur)
+
+def estimate_minutes(job: Job, preset: str, hw_mode: str = "auto") -> float:
+    dur_min = (job.effective_duration or job.duration) / 60
+    if preset == "archive":
+        return max(dur_min * 0.05, 0.1)
+    factor = {"av1": 2.5, "hevc": 1.2, "audio": 0.05}.get(preset, 0.6)
+    if hw_mode not in ("cpu",):
+        factor *= 0.45
+    return max(dur_min * factor, 0.1)
+
+def preflight(jobs: list[Job], preset: str, out_dir: Path,
+              pro: ProOptions | None = None, hw_mode: str = "auto",
+              detect_black: bool = True) -> dict:
+    """轉換前預檢：標題/時長/交錯/黑邊/音軌字幕/預計大小時間/空間。"""
+    pro = pro or ProOptions()
+    est_size = sum(estimate_output_size(j, preset, pro) for j in jobs)
+    est_min = sum(estimate_minutes(j, preset, hw_mode) for j in jobs)
+    try:
+        free = shutil.disk_usage(out_dir if out_dir.exists() else out_dir.parent).free
+    except Exception:
+        free = 0
+    black = ""
+    if detect_black and jobs:
+        main = max(jobs, key=lambda j: j.duration)
+        crop = detect_crop(main)
+        v = next((x for x in main.streams if x.get("codec_type") == "video"), {})
+        if crop and v.get("width") and v.get("height"):
+            cw, ch = (int(x) for x in crop.split(":")[:2])
+            if cw < int(v["width"]) - 8 or ch < int(v["height"]) - 8:
+                black = crop
+    return {
+        "titles": len(jobs),
+        "total_duration": sum(j.effective_duration or j.duration for j in jobs),
+        "interlaced": any(_is_interlaced(j) for j in jobs),
+        "black_bars": black,
+        "audio_tracks": [track_label(t, n + 1) for j in jobs
+                         for n, t in enumerate(j.audio_tracks())],
+        "subtitle_tracks": [track_label(t, n + 1) for j in jobs
+                            for n, t in enumerate(j.subtitle_tracks())],
+        "estimated_size": est_size,
+        "estimated_minutes": round(est_min, 1),
+        "free_space": free,
+        "enough_space": free >= est_size * 1.1 if free else False,
+        "preset": preset,
+    }
+
+def preflight_simple_text(report: dict, lang: str = "zh-Hant") -> str:
+    text = tr("preflight_simple", lang).format(
+        size=fmt_size(report["estimated_size"]),
+        minutes=max(1, round(report["estimated_minutes"])))
+    if not report["enough_space"]:
+        text += " " + tr("preflight_space_warn", lang)
+    return text
+
+def preflight_full_text(report: dict, lang: str = "zh-Hant") -> str:
+    lines = [f"{tr('preflight_full', lang)}：{report['titles']} 個標題，"
+             f"總時長 {fmt_duration(report['total_duration'])}，"
+             f"預設 {report['preset']}",
+             f"交錯畫面：{'係（流暢優先還原雙倍幀率）' if report['interlaced'] else '否（逐行）'}",
+             f"黑邊：{report['black_bars'] or '未偵測到明顯黑邊'}",
+             f"音軌 {len(report['audio_tracks'])} 條：{'; '.join(report['audio_tracks']) or '冇'}",
+             f"字幕 {len(report['subtitle_tracks'])} 條：{'; '.join(report['subtitle_tracks']) or '冇'}",
+             f"預計輸出約 {fmt_size(report['estimated_size'])}，"
+             f"約 {report['estimated_minutes']} 分鐘；"
+             f"可用空間 {fmt_size(report['free_space'])}"
+             + ("" if report["enough_space"] else " ⚠️ 空間可能唔夠")]
+    return "\n".join(lines)
+
+def export_subtitles(job: Job, out_dir: Path, fmt: str = "srt") -> tuple[list[Path], list[str]]:
+    """文字字幕另存 .srt/.vtt（fmt=srt|vtt|both）；OCR 結果同樣可存。
+    圖像字幕冇 OCR 結果就誠實跳過並警告。"""
+    require_ffmpeg()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    formats = ["srt", "vtt"] if fmt == "both" else [fmt]
+    codec = {"srt": "srt", "vtt": "webvtt"}
+    made: list[Path] = []
+    warnings: list[str] = []
+    sources: list[tuple[str, list[str]]] = []   # (檔名後綴, 輸入參數)
+    for n, t in enumerate(job.chosen_subs(), 1):
+        if t.get("codec_name") in TEXT_SUB_CODECS:
+            lang = (t.get("tags") or {}).get("language") or f"sub{n}"
+            sources.append((lang, ["-i", str(job.inputs[0]),
+                                   "-map", f"0:{t['index']}"]))
+        elif not job.ocr_srt:
+            warnings.append(f"字幕 {n} 係圖像字幕，未有 OCR 文字結果，冇匯出。")
+    if job.ocr_srt and Path(job.ocr_srt).exists():
+        sources.append(("ocr", ["-i", str(job.ocr_srt), "-map", "0:0"]))
+    for suffix, inp in sources:
+        for f in formats:
+            out = unique_path(out_dir / f"{sanitize(job.label)}.{suffix}.{f}")
+            r = subprocess.run([FFMPEG, "-hide_banner", "-y", *inp,
+                                "-c:s", codec[f], str(out)],
+                               capture_output=True, text=True, timeout=300)
+            if r.returncode == 0 and out.exists() and out.stat().st_size:
+                made.append(out)
+            else:
+                out.unlink(missing_ok=True)
+                warnings.append(f"字幕匯出 {out.name} 失敗。")
+    return made, warnings
+
+def _frame_brightness(job: Job, at: float) -> float | None:
+    """signalstats 量度某秒畫面平均亮度 YAVG（0-255），失敗回 None。"""
+    if not FFMPEG or not job.inputs:
+        return None
+    r = subprocess.run([FFMPEG, "-hide_banner", "-ss", str(at),
+                        "-i", str(job.inputs[0]), "-frames:v", "1",
+                        "-vf", "signalstats,metadata=print:key=lavfi.signalstats.YAVG",
+                        "-f", "null", "-"], capture_output=True, text=True, timeout=120)
+    m = re.findall(r"YAVG=([0-9.]+)", r.stderr)
+    return float(m[-1]) if m else None
+
+def auto_cover(job: Job, out_path: Path) -> Path | None:
+    """抽代表幀做封面：試多個時間點，避開黑幀/過曝，揀亮度適中嗰幀。"""
+    if not FFMPEG or not job.inputs:
+        return None
+    dur = job.duration or 10
+    best_at, best_score = dur * 0.1, None
+    for frac in (0.08, 0.2, 0.35, 0.5, 0.65, 0.8):
+        at = dur * frac
+        y = _frame_brightness(job, at)
+        if y is None or y < 25 or y > 235:      # 黑幀/過曝跳過
+            continue
+        score = abs(y - 115)
+        if best_score is None or score < best_score:
+            best_at, best_score = at, score
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    r = subprocess.run([FFMPEG, "-hide_banner", "-y", "-ss", str(best_at),
+                        "-i", str(job.inputs[0]), "-frames:v", "1",
+                        "-vf", "scale=640:-2", str(out_path)],
+                       capture_output=True, timeout=120)
+    return out_path if r.returncode == 0 and out_path.exists() \
+        and out_path.stat().st_size else None
+
+def embed_cover(video: Path, cover: Path) -> bool:
+    """封面嵌入 MP4（attached_pic）/MKV（attachment），stream copy 唔重編碼。"""
+    if not FFMPEG or video.suffix.lower() not in (".mp4", ".m4v", ".mkv"):
+        return False
+    tmp = video.with_name(video.stem + ".cover_tmp" + video.suffix)
+    if video.suffix.lower() == ".mkv":
+        cmd = [FFMPEG, "-hide_banner", "-y", "-i", str(video),
+               "-attach", str(cover), "-metadata:s:t:0", "mimetype=image/jpeg",
+               "-c", "copy", str(tmp)]
+    else:
+        cmd = [FFMPEG, "-hide_banner", "-y", "-i", str(video), "-i", str(cover),
+               "-map", "0", "-map", "1", "-c", "copy",
+               "-disposition:v:1", "attached_pic", str(tmp)]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+    if r.returncode == 0 and tmp.exists() and tmp.stat().st_size:
+        tmp.replace(video)
+        return True
+    tmp.unlink(missing_ok=True)
+    return False
+
+HISTORY_FILE = CONFIG_DIR / "history.json"
+
+def load_history(path: Path | None = None) -> list[dict]:
+    try:
+        data = json.loads((path or HISTORY_FILE).read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+def record_history(entry: dict, path: Path | None = None, limit: int = 100) -> list[dict]:
+    """寫入歷史（唔含影片內容），最新喺最前，最多保留 100 項。"""
+    target = path or HISTORY_FILE
+    history = load_history(target)
+    history.insert(0, {"time": _datetime.datetime.now().isoformat(timespec="seconds"),
+                       **entry})
+    history = history[:limit]
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_suffix(".tmp")
+    tmp.write_text(json.dumps(history, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(target)
+    return history
+
+def open_folder_path(path: Path) -> None:
+    path = Path(path)
+    path.mkdir(parents=True, exist_ok=True)
+    try:
+        if platform.system() == "Windows":
+            os.startfile(path)  # noqa: S606
+        elif platform.system() == "Darwin":
+            subprocess.Popen(["open", str(path)])
+        else:
+            subprocess.Popen(["xdg-open", str(path)])
+    except Exception:
+        pass
+
+def play_done_sound() -> None:
+    try:
+        if platform.system() == "Windows":
+            import winsound
+            winsound.MessageBeep()
+        elif platform.system() == "Darwin":
+            subprocess.Popen(["afplay", "/System/Library/Sounds/Glass.aiff"])
+        else:
+            subprocess.Popen(["paplay", "/usr/share/sounds/freedesktop/stereo/complete.oga"])
+    except Exception:
+        pass
+
+def completion_actions(out_dir: Path, pro: ProOptions, message: str = "") -> None:
+    if pro.notify_when_done:
+        notify_done(APP_NAME, message or "轉換完成")
+    if pro.sound_when_done:
+        play_done_sound()
+    if pro.open_when_done:
+        open_folder_path(out_dir)
+
+_PATH_KEYS = {"output", "source", "queue_file", "history_file"}
+
+def export_settings(cfg: dict, path: Path, strip_paths: bool = True) -> Path:
+    """匯出設定 JSON；預設剔走個人路徑，方便試用者回報問題附上。"""
+    data = {k: v for k, v in cfg.items()
+            if not (strip_paths and (k in _PATH_KEYS or
+                    (isinstance(v, str) and (v.startswith("/") or ":\\" in v))))}
+    data["_app"] = "DiscToVideo"
+    data["_version"] = VERSION
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path
+
+def import_settings(path: Path) -> dict:
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("設定檔格式唔啱（要 JSON 物件）。")
+    return {k: v for k, v in data.items() if not k.startswith("_")}
 
 def build_command(job: Job, preset: str, out: Path, hw: str | None,
                   concat_list: Path | None, smooth: bool = True,
@@ -994,14 +1286,15 @@ def _post_process(job: Job, preset: str, out: Path, pro: ProOptions,
     """專業收尾：封面圖、全片解碼驗證、SHA-256 報告。"""
     import hashlib
     dur = float((probe_file(out).get("format") or {}).get("duration") or 0)
-    if pro.thumbnail and preset != "audio" and FFMPEG:
-        thumb = out.with_suffix(".jpg")
-        r = subprocess.run([FFMPEG, "-hide_banner", "-y",
-                            "-ss", str(max(dur * 0.1, 0)), "-i", str(out),
-                            "-frames:v", "1", "-vf", "scale=640:-2",
-                            str(thumb)], capture_output=True, timeout=120)
-        if r.returncode == 0 and thumb.exists():
-            warnings.append(f"封面圖：{thumb.name}")
+    if (pro.thumbnail or pro.auto_cover) and preset != "audio" and FFMPEG:
+        thumb = auto_cover(job, out.with_suffix(".jpg"))
+        if thumb:
+            warnings.append(f"自動封面圖：{thumb.name}（已避開黑幀）")
+            if pro.embed_cover and embed_cover(out, thumb):
+                warnings.append("封面已嵌入影片檔。")
+    if pro.export_subtitles:
+        made, sub_warn = export_subtitles(job, out.parent, pro.export_subtitles)
+        warnings += [f"字幕另存：{m.name}" for m in made] + sub_warn
     if pro.verify and FFMPEG:
         r = subprocess.run([FFMPEG, "-v", "error", "-i", str(out),
                             "-f", "null", "-"], capture_output=True,
@@ -1048,7 +1341,7 @@ def convert(job: Job, preset: str, out_dir: Path, hw_mode: str = "auto",
 
     # 按章節分割：逐章轉成獨立檔案
     if pro.split_chapters and len(job.chapters) > 1 and not job.start:
-        sub_pro = ProOptions(**{**pro.__dict__, "split_chapters": False})
+        sub_pro = ProOptions(**{**pro.__dict__, "split_chapters": False, "record_history": False})
         results = []
         for i, ch in enumerate(job.chapters, 1):
             import copy as _copy
@@ -1074,7 +1367,7 @@ def convert(job: Job, preset: str, out_dir: Path, hw_mode: str = "auto",
         sub.start = max(job.duration / 2 - pro.preview_seconds / 2, 0)
         sub.end = sub.start + pro.preview_seconds
         sub.label = f"{job.label}_預覽"
-        sub_pro = ProOptions(**{**pro.__dict__, "preview_seconds": 0})
+        sub_pro = ProOptions(**{**pro.__dict__, "preview_seconds": 0, "record_history": False})
         return convert(sub, preset, out_dir, hw_mode, progress, cancel,
                        smooth, sub_pro)
 
@@ -1082,19 +1375,19 @@ def convert(job: Job, preset: str, out_dir: Path, hw_mode: str = "auto",
         pro.crop_value = detect_crop(job)
 
     ext = PRESETS[preset][1]
-    import datetime as _dt
-    name = pro.filename_template.format(
-        title=sanitize(job.label), preset=preset,
-        date=_dt.date.today().isoformat())
-    out = unique_path(out_dir / f"{sanitize(name)}{ext}")
+    out = unique_path(out_dir / f"{render_filename(pro.filename_template, job, preset)}{ext}")
 
     need = job.size if preset == "archive" else max(job.size // 2, 50 * 1024 * 1024)
     if pro.target_size_mb:
         need = int(pro.target_size_mb * 1024 * 1024 * 1.2)
     free = shutil.disk_usage(out_dir).free
     if free < need:
-        return Result(job, None, False,
-                      f"輸出位置只剩 {fmt_size(free)}，估計需要約 {fmt_size(need)}。")
+        msg = f"輸出位置只剩 {fmt_size(free)}，估計需要約 {fmt_size(need)}。"
+        if pro.record_history:
+            record_history({"source": str(job.inputs[0]) if job.inputs else job.label,
+                            "label": job.label, "preset": preset,
+                            "output": "", "ok": False, "message": msg})
+        return Result(job, None, False, msg)
 
     concat_list = None
     if len(job.inputs) > 1:
@@ -1173,6 +1466,11 @@ def convert(job: Job, preset: str, out_dir: Path, hw_mode: str = "auto",
                 _post_process(job, preset, out, pro, warnings)
                 if progress:
                     progress(1.0, f"完成 {out.name}")
+                if pro.record_history:
+                    record_history({"source": str(job.inputs[0]) if job.inputs else job.label,
+                                    "label": job.label, "preset": preset,
+                                    "output": str(out), "ok": True,
+                                    "message": out.name})
                 return Result(job, out, True,
                               f"{out.name}（{fmt_size(out.stat().st_size)}"
                               f"{'，' + fmt_duration(dur) if dur else ''}）",
@@ -1190,8 +1488,12 @@ def convert(job: Job, preset: str, out_dir: Path, hw_mode: str = "auto",
             r.warnings.insert(0, "字幕燒入唔成功，已自動改為唔燒字幕完成轉換；"
                                   "想保留字幕請揀 MKV 預設。")
             return r
-        return Result(job, None, False, friendly_error(last_log),
-                      ocr_warnings + warnings)
+        msg = friendly_error(last_log)
+        if pro.record_history:
+            record_history({"source": str(job.inputs[0]) if job.inputs else job.label,
+                            "label": job.label, "preset": preset,
+                            "output": "", "ok": False, "message": msg})
+        return Result(job, None, False, msg, ocr_warnings + warnings)
     finally:
         if concat_list:
             concat_list.unlink(missing_ok=True)
@@ -1323,7 +1625,7 @@ def run_cli(args) -> int:
         print()
         for i in items:
             print(f"  {'✓' if i.status=='done' else '✗'} {i.source}：{i.message}")
-        notify_done(APP_NAME, "批量佇列完成")
+        completion_actions(Path(args.output).expanduser() if args.output else Path.home()/"Videos"/"DiscToVideo", pro_from_args(args), "批量佇列完成")
         return 0 if all(i.status == "done" for i in items) else 1
     if len(sources) > 1 or getattr(args, "queue_file", ""):
         qf = Path(args.queue_file) if args.queue_file else QUEUE_FILE
@@ -1341,7 +1643,7 @@ def run_cli(args) -> int:
         print()
         for i in items:
             print(f"  {'✓' if i.status=='done' else '✗'} {i.source}：{i.message}")
-        notify_done(APP_NAME, "批量佇列完成")
+        completion_actions(Path(args.output).expanduser() if args.output else Path.home()/"Videos"/"DiscToVideo", pro_from_args(args), "批量佇列完成")
         return 0 if all(i.status == "done" for i in items) else 1
     try:
         require_ffmpeg()
@@ -1367,6 +1669,15 @@ def run_cli(args) -> int:
     if getattr(args, "main_only", False) and jobs:
         jobs = [max(jobs, key=lambda j: j.duration)]
         print(f"只轉主片（最長標題）：{jobs[0].label}")
+    if getattr(args, "preflight", False) or args.list:
+        report = preflight(jobs, args.preset,
+                           Path(args.output).expanduser() if args.output
+                           else Path.home() / "Videos" / "DiscToVideo",
+                           pro_from_args(args), args.hw)
+        print(preflight_full_text(report, getattr(args, "lang", "zh-Hant")))
+        print(preflight_simple_text(report, getattr(args, "lang", "zh-Hant")))
+        if args.preflight and not args.yes:
+            return 0
     if args.list:
         return 0
     out_dir = Path(args.output).expanduser() if args.output else Path.home() / "Videos" / "DiscToVideo"
@@ -1386,6 +1697,7 @@ def run_cli(args) -> int:
         print(("  ✓ " if r.ok else "  ✗ ") + r.message)
         ok += r.ok
     print(f"完成 {ok}/{len(jobs)}。")
+    completion_actions(out_dir, pro_from_args(args), f"轉換完成 {ok}/{len(jobs)}")
     if getattr(args, "eject", False) and ok:
         eject_disc()
     return 0 if ok == len(jobs) else 1
@@ -1417,7 +1729,10 @@ def pro_from_args(args) -> ProOptions:
         preview_seconds=args.preview, verify=args.verify,
         thumbnail=args.thumbnail, meta_title=args.meta_title or "",
         meta_year=args.meta_year or "", meta_genre=args.meta_genre or "",
-        filename_template=args.filename_template)
+        filename_template=args.filename_template,
+        export_subtitles=args.export_subtitles, auto_cover=args.auto_cover,
+        embed_cover=args.embed_cover, open_when_done=args.open_when_done,
+        notify_when_done=not args.no_notify, sound_when_done=args.done_sound)
 
 # ---------------------------------------------------------------- GUI
 def run_gui() -> int:
@@ -1527,6 +1842,9 @@ def run_gui() -> int:
         queue_var.set(f"{T('queue')}：{len(state['queue'])} 項（待處理 {pending}）"
                       if state["queue"] else "")
     ttk.Label(adv_frame, textvariable=queue_var, foreground="#0e7490").pack(anchor="w", pady=(4, 0))
+    preflight_var = tk.StringVar(value="")
+    ttk.Label(adv_frame, textvariable=preflight_var, wraplength=700,
+              foreground="#334155").pack(anchor="w", pady=(4, 0))
 
     bar = ttk.Progressbar(adv_frame, maximum=1.0)
     bar.pack(fill="x", pady=(10, 4))
@@ -1544,6 +1862,13 @@ def run_gui() -> int:
         "open_out").pack(side="left", padx=6)
     reg(ttk.Button(row, text=T("pro"), command=lambda: open_pro()), "pro").pack(side="left")
     reg(ttk.Button(row, text=T("about"), command=lambda: about()), "about").pack(side="left", padx=6)
+    row2 = ttk.Frame(adv_frame); row2.pack(fill="x", pady=2)
+    reg(ttk.Button(row2, text=T("history"), command=lambda: show_history()),
+        "history").pack(side="left")
+    reg(ttk.Button(row2, text=T("export_settings"),
+                   command=lambda: settings_io(True)), "export_settings").pack(side="left", padx=6)
+    reg(ttk.Button(row2, text=T("import_settings"),
+                   command=lambda: settings_io(False)), "import_settings").pack(side="left")
 
 
     # ---------------- 普通模式：大字大掣三步搞掂 ----------------
@@ -1570,6 +1895,12 @@ def run_gui() -> int:
         card_btns[preset_key] = b
     reg(ttk.Label(normal_frame, text=T("simple_auto"), foreground="#0e7490"),
         "simple_auto").pack(anchor="w", pady=(6, 2))
+    summary_card = ttk.LabelFrame(normal_frame, text=T("preflight_title"))
+    summary_card.pack(fill="x", pady=(8, 2))
+    summary_var = tk.StringVar(value="")
+    ttk.Label(summary_card, textvariable=summary_var, wraplength=680,
+              font=("", 13)).pack(anchor="w", padx=8, pady=6)
+    reg(summary_card, "preflight_title")
     srow = ttk.Frame(normal_frame); srow.pack(fill="x", pady=(8, 2))
     reg(ttk.Label(srow, text=T("simple_save"), font=("", 13)), "simple_save").pack(side="left")
     ttk.Entry(srow, textvariable=output_var, font=("", 13)).pack(
@@ -1590,9 +1921,11 @@ def run_gui() -> int:
     start_btn_normal.pack(fill="x", pady=10)
     reg(ttk.Button(normal_frame, text=T("open_out"),
                    command=lambda: open_folder()), "open_out").pack(fill="x")
+    reg(ttk.Button(normal_frame, text=T("history"),
+                   command=lambda: show_history()), "history").pack(fill="x", pady=(6, 0))
 
     def set_progress(frac):
-        set_progress(frac)
+        bar.configure(value=frac)
         bar_normal.configure(value=frac)
 
     def set_mode(mode):
@@ -1648,6 +1981,73 @@ def run_gui() -> int:
         say(f"已加入佇列：{src}（共 {len(state['queue'])} 項；中斷後重開會自動續跑未完成項）")
     refresh_queue_label()
 
+    def update_summary():
+        jobs = state["jobs"]
+        if not jobs:
+            summary_var.set(""); preflight_var.set(""); return
+        chosen = [max(jobs, key=lambda j: j.duration)] \
+            if mode_var.get() == "normal" else jobs
+        def work():
+            try:
+                report = preflight(chosen, preset_var.get(),
+                                   Path(output_var.get()), build_pro(),
+                                   hw_var.get())
+                root.after(0, lambda: (
+                    summary_var.set(preflight_simple_text(report, lang)),
+                    preflight_var.set(preflight_full_text(report, lang))))
+            except Exception:
+                pass
+        threading.Thread(target=work, daemon=True).start()
+
+    def settings_io(exporting):
+        if exporting:
+            path = filedialog.asksaveasfilename(
+                defaultextension=".json", initialfile="DiscToVideo設定.json")
+            if path:
+                export_settings(load_config(), Path(path))
+                messagebox.showinfo(APP_NAME, "設定已匯出（唔含個人路徑）。")
+        else:
+            path = filedialog.askopenfilename(filetypes=[("JSON", "*.json")])
+            if path:
+                try:
+                    cfg2 = load_config()
+                    cfg2.update(import_settings(Path(path)))
+                    save_config(cfg2)
+                    messagebox.showinfo(APP_NAME, "設定已匯入，重新開啟程式生效。")
+                except Exception as e:
+                    messagebox.showerror(APP_NAME, str(e))
+
+    def show_history():
+        win = tk.Toplevel(root); win.title(T("history")); win.geometry("680x420")
+        hist = load_history()
+        if not hist:
+            ttk.Label(win, text=T("history_empty"), font=("", 13)).pack(padx=16, pady=16)
+            return
+        lb = tk.Listbox(win, font=("", 11), height=14)
+        lb.pack(fill="both", expand=True, padx=12, pady=12)
+        for h in hist:
+            lb.insert("end", f"{h.get('time','')}  {'✓' if h.get('ok') else '✗'}  "
+                             f"{h.get('label','')}  [{h.get('preset','')}]")
+        def chosen():
+            sel = lb.curselection()
+            return hist[sel[0]] if sel else None
+        def open_out():
+            h = chosen()
+            if h and h.get("output"):
+                open_folder_path(Path(h["output"]).parent)
+        def rerun():
+            h = chosen()
+            if h and h.get("source"):
+                source_var.set(h["source"])
+                if h.get("preset") in PRESETS:
+                    preset_var.set(h["preset"])
+                win.destroy(); scan()
+        brow = ttk.Frame(win); brow.pack(fill="x", padx=12, pady=(0, 12))
+        reg(ttk.Button(brow, text=T("open_out"), command=open_out),
+            "open_out").pack(side="left")
+        reg(ttk.Button(brow, text=T("rerun"), command=rerun),
+            "rerun").pack(side="left", padx=6)
+
     def about():
         engine = FFMPEG or "未安裝（首次使用會自動下載）"
         if messagebox.askyesno(
@@ -1680,8 +2080,14 @@ def run_gui() -> int:
         "preview": tk.StringVar(value=""), "verify": tk.BooleanVar(value=False),
         "thumbnail": tk.BooleanVar(value=False), "main_only": tk.BooleanVar(value=False),
         "meta_title": tk.StringVar(value=""), "meta_year": tk.StringVar(value=""),
-        "filename_template": tk.StringVar(value="{title}"),
+        "filename_template": tk.StringVar(value="{title}_{date}_{preset}"),
         "eject": tk.BooleanVar(value=False),
+        "export_subtitles": tk.StringVar(value=""),
+        "auto_cover": tk.BooleanVar(value=False),
+        "embed_cover": tk.BooleanVar(value=False),
+        "open_when_done": tk.BooleanVar(value=False),
+        "notify_when_done": tk.BooleanVar(value=True),
+        "sound_when_done": tk.BooleanVar(value=False),
     }
 
     def open_pro():
@@ -1742,6 +2148,12 @@ def run_gui() -> int:
         entry("年份", "meta_year")
         entry("檔名範本", "filename_template", "可用 {title} {preset} {date}")
         check("完成後抽封面圖", "thumbnail")
+        combo("字幕另存", "export_subtitles", ["", "srt", "vtt", "both"])
+        check("自動封面（避黑幀）", "auto_cover")
+        check("封面嵌入影片檔", "embed_cover")
+        check("完成後自動開資料夾", "open_when_done")
+        check("完成通知", "notify_when_done")
+        check("完成音效", "sound_when_done")
         check("全片解碼驗證 + SHA-256 報告", "verify")
         check("完成後彈出光碟", "eject")
         ttk.Button(body, text="完成", command=win.destroy).grid(
@@ -1770,7 +2182,13 @@ def run_gui() -> int:
             thumbnail=pro_vars["thumbnail"].get(),
             meta_title=pro_vars["meta_title"].get(),
             meta_year=pro_vars["meta_year"].get(),
-            filename_template=pro_vars["filename_template"].get() or "{title}")
+            filename_template=pro_vars["filename_template"].get() or "{title}_{date}_{preset}",
+            export_subtitles=pro_vars["export_subtitles"].get(),
+            auto_cover=pro_vars["auto_cover"].get(),
+            embed_cover=pro_vars["embed_cover"].get(),
+            open_when_done=pro_vars["open_when_done"].get(),
+            notify_when_done=pro_vars["notify_when_done"].get(),
+            sound_when_done=pro_vars["sound_when_done"].get())
 
     log = tk.Text(adv_frame, height=6, font=("", 10))
     log.pack(fill="both", expand=True, pady=(8, 0))
@@ -1830,6 +2248,7 @@ def run_gui() -> int:
         if jobs:
             listbox.selection_set(0)
             show_tracks(jobs[0])
+            update_summary()
 
     def on_select(_event=None):
         sel = listbox.curselection()
@@ -1925,8 +2344,9 @@ def run_gui() -> int:
                 status_var.set(T("simple_done") if done == total else T("simple_fail"))
             else:
                 status_var.set(f"完成 {done}/{total}。檔案喺：{output_var.get()}")
-            notify_done(APP_NAME, f"轉換完成 {done}/{total}")
-            if done:
+            completion_actions(Path(output_var.get()), pro,
+                               f"轉換完成 {done}/{total}")
+            if done and not pro.open_when_done:
                 open_folder()
                 if pro_vars["eject"].get():
                     eject_disc()
@@ -1997,8 +2417,19 @@ def main() -> int:
     pro.add_argument("--meta-title", default="")
     pro.add_argument("--meta-year", default="")
     pro.add_argument("--meta-genre", default="")
-    pro.add_argument("--filename-template", default="{title}", help="可用 {title} {preset} {date}")
+    pro.add_argument("--filename-template", default="{title}_{date}_{preset}", help="可用 {title} {preset} {date}")
     pro.add_argument("--eject", action="store_true", help="完成後彈出光碟")
+    ap.add_argument("--preflight", action="store_true", help="轉換前預檢報告（加 --yes 先會繼續轉）")
+    ap.add_argument("--export-subtitles", choices=["", "srt", "vtt", "both"], default="",
+                    help="文字字幕另存 SRT/VTT")
+    ap.add_argument("--auto-cover", action="store_true", help="自動抽代表幀封面（避黑幀）")
+    ap.add_argument("--embed-cover", action="store_true", help="封面嵌入 MP4/MKV")
+    ap.add_argument("--open-when-done", action="store_true", help="完成後自動開輸出資料夾")
+    ap.add_argument("--no-notify", action="store_true", help="關閉完成通知")
+    ap.add_argument("--done-sound", action="store_true", help="完成音效")
+    ap.add_argument("--history", action="store_true", help="列出最近轉換紀錄")
+    ap.add_argument("--export-settings", default="", metavar="檔案", help="匯出設定 JSON（唔含個人路徑）")
+    ap.add_argument("--import-settings", default="", metavar="檔案", help="匯入設定 JSON")
     ap.add_argument("--queue-file", default="", help="批量佇列狀態檔（預設 ~/.disc2video/queue.json）")
     ap.add_argument("--resume", default="", metavar="佇列檔", help="續跑未完成嘅批量佇列")
     ap.add_argument("--thumbnails", default="", metavar="資料夾", help="偵測時抽標題縮圖去指定資料夾")
@@ -2015,6 +2446,20 @@ def main() -> int:
         except Exception as e:
             print(f"安裝失敗：{e}", file=sys.stderr)
             return 2
+    if args.history:
+        hist = load_history()
+        if not hist:
+            print(tr("history_empty", args.lang))
+        for h in hist:
+            print(f"{h.get('time','')}  {'✓' if h.get('ok') else '✗'}  "
+                  f"{h.get('label','')}  [{h.get('preset','')}]  {h.get('output') or h.get('message','')}")
+        return 0
+    if args.export_settings:
+        print(f"設定已匯出：{export_settings(load_config(), Path(args.export_settings))}")
+        return 0
+    if args.import_settings:
+        cfg = load_config(); cfg.update(import_settings(Path(args.import_settings)))
+        save_config(cfg); print("設定已匯入。"); return 0
     return run_cli(args) if (args.source or args.resume) else run_gui()
 
 if __name__ == "__main__":

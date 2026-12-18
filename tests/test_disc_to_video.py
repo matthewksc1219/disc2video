@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""DiscToVideo v2.1 自動化測試：模擬光碟實測，全部用真 FFmpeg 轉換驗證。
+"""DiscToVideo v2.2 自動化測試：模擬光碟實測，全部用真 FFmpeg 轉換驗證。
 用法：python3 tests/test_disc_to_video.py（約 1-2 分鐘）"""
 import json, subprocess, sys, tempfile
 from pathlib import Path
@@ -189,5 +189,94 @@ d.apply_simple_defaults([job])
 r = d.convert(job, "universal", out, hw_mode="cpu", smooth=True, pro=d.ProOptions())
 n, v = frames(r.output)
 check("普通模式一鍵轉換", r.ok and n == 200, f"{n} 幀 {r.message}")
+
+# 12) v2.2 預檢：數字合理、簡單語言、空間警告
+job = d.discover(pal)[0]
+report = d.preflight([job], "universal", out, d.ProOptions(), "cpu")
+check("預檢報告數字", report["titles"] == 1 and report["total_duration"] > 3.5
+      and report["interlaced"] and len(report["audio_tracks"]) == 2
+      and len(report["subtitle_tracks"]) == 2
+      and report["estimated_size"] > 100_000 and report["estimated_minutes"] > 0,
+      f"估計 {d.fmt_size(report['estimated_size'])} {report['estimated_minutes']}分鐘 黑邊={report['black_bars'] or '無'}")
+simple = d.preflight_simple_text(report)
+check("預檢簡單語言", "預計約" in simple and "分鐘" in simple, simple)
+report["enough_space"] = False
+check("預檢空間警告", "空間" in d.preflight_simple_text(report)
+      and "⚠️" in d.preflight_full_text(report))
+
+# 13) 智能檔名範本 + 重名唔覆寫
+job.source_label = "我的光碟"
+name = d.render_filename("{title}_{date}_{preset}", job, "universal", "2026-12-19")
+check("智能檔名範本", name == "我的光碟_2026-12-19_universal", name)
+existing = out / "重名.mp4"; existing.write_bytes(b"x")
+check("重名自動加序號", d.unique_path(existing).name == "重名 (2).mp4")
+
+# 14) 字幕匯出 SRT/VTT 內容
+job = d.discover(pal)[0]
+made, warns = d.export_subtitles(job, out, "both")
+srt_files = [m for m in made if m.suffix == ".srt"]
+vtt_files = [m for m in made if m.suffix == ".vtt"]
+check("字幕匯出 SRT/VTT", len(srt_files) == 2 and len(vtt_files) == 2
+      and any("Hello world" in m.read_text(encoding="utf-8") for m in srt_files)
+      and any(m.read_text(encoding="utf-8").startswith("WEBVTT") for m in vtt_files),
+      f"{[m.name for m in made]}")
+
+# 15) 自動封面避黑幀 + 嵌入 MP4
+blackfirst = src / "blackfirst.mp4"
+run([FF, "-y", "-f", "lavfi", "-i", "color=black:size=320x240:rate=25:duration=2",
+     "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25:duration=2",
+     "-f", "lavfi", "-i", "sine=duration=4",
+     "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v]",
+     "-map", "[v]", "-map", "2:a", "-c:v", "libx264", "-c:a", "aac", str(blackfirst)])
+bjob = d.discover(blackfirst)[0]
+cover = d.auto_cover(bjob, TMP / "cover.jpg")
+# 用 signalstats 量封面亮度：非黑
+import re as _re, subprocess as _sp
+rstat = _sp.run([FF, "-hide_banner", "-i", str(cover), "-frames:v", "1",
+                 "-vf", "signalstats,metadata=print:key=lavfi.signalstats.YAVG",
+                 "-f", "null", "-"], capture_output=True, text=True)
+yavg = float(_re.findall(r"YAVG=([0-9.]+)", rstat.stderr)[-1])
+check("自動封面避黑幀", bool(cover) and cover.stat().st_size > 0 and yavg > 25,
+      f"封面亮度 YAVG={yavg:.0f}")
+r = d.convert(bjob, "universal", out, hw_mode="cpu",
+              pro=d.ProOptions(auto_cover=True, embed_cover=True,
+                               export_subtitles="srt"))
+vstreams = [x for x in probe(r.output)["streams"] if x["codec_type"] == "video"]
+check("封面嵌入+字幕另存整合", r.ok and len(vstreams) >= 2
+      and any("封面已嵌入" in w for w in r.warnings), "; ".join(r.warnings))
+
+# 16) 歷史紀錄寫入/讀取 + 轉換自動記錄
+hist_file = TMP / "history.json"
+d.record_history({"source": "/x", "label": "舊片", "preset": "tv",
+                  "output": "/o.mp4", "ok": True, "message": ""}, hist_file)
+hist = d.load_history(hist_file)
+check("歷史寫入讀取", len(hist) == 1 and hist[0]["label"] == "舊片" and hist[0]["time"])
+old_hist = d.HISTORY_FILE
+d.HISTORY_FILE = hist_file
+try:
+    job = d.discover(chap)[0]
+    r = d.convert(job, "whatsapp", out, hw_mode="cpu")
+finally:
+    d.HISTORY_FILE = old_hist
+hist = d.load_history(hist_file)
+check("轉換自動入歷史", r.ok and len(hist) == 2 and hist[0]["ok"]
+      and hist[0]["preset"] == "whatsapp" and hist[0]["output"], str(hist[0]))
+
+# 17) 設定匯出/匯入往返（唔含個人路徑）
+cfg = {"lang": "en", "mode": "advanced", "preset": "tv",
+       "output": "/home/kenny/Videos", "hw": "auto"}
+spath = d.export_settings(cfg, TMP / "settings.json")
+exported = json.loads(spath.read_text(encoding="utf-8"))
+back = d.import_settings(spath)
+check("設定匯出匯入往返", back == {"lang": "en", "mode": "advanced",
+      "preset": "tv", "hw": "auto"} and "output" not in exported, str(exported))
+
+# 18) v2.2 新字串三語齊全
+check("v2.2 三語字串", all(all(d.STRINGS[k].get(l) for l in d.LANGS) for k in
+      ("preflight_title", "preflight_simple", "preflight_space_warn",
+       "history", "rerun", "export_subs", "auto_cover", "done_open_folder",
+       "done_notify", "done_sound", "export_settings", "import_settings")),
+      f"共 {len(d.STRINGS)} 個字串")
+
 
 print(f"\n全部 {len(PASS)} 項測試通過 ✓  素材喺 {TMP}")
