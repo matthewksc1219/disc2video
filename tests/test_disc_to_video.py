@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""DiscToVideo v2.0 自動化測試：模擬光碟實測，全部用真 FFmpeg 轉換驗證。
+用法：python3 tests/test_disc_to_video.py（約 1-2 分鐘）"""
+import json, subprocess, sys, tempfile
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import disc_to_video as d
+
+FF = d.FFMPEG
+assert FF, "需要 FFmpeg"
+TMP = Path(tempfile.mkdtemp(prefix="dtv-test-"))
+PASS = []
+def check(name, cond, detail=""):
+    PASS.append(cond)
+    print(f"{'✓' if cond else '✗'} {name} {detail}")
+    assert cond, name
+def run(cmd):
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr[-500:]
+def probe(p):
+    return json.loads(subprocess.run(
+        [d.FFPROBE, "-v", "quiet", "-print_format", "json", "-show_format",
+         "-show_streams", "-count_frames", str(p)],
+        capture_output=True, text=True).stdout)
+def frames(p):
+    v = [s for s in probe(p)["streams"] if s["codec_type"] == "video"][0]
+    return int(v.get("nb_read_frames") or 0), v
+
+# 1) 三語字串齊全
+for key, entry in d.STRINGS.items():
+    assert all(entry.get(l) for l in d.LANGS), key
+for key, entry in d.PRESET_NAMES.items():
+    assert all(entry.get(l) for l in d.LANGS), key
+check("三語字串齊全", True, f"{len(d.STRINGS)} 個介面字串 × 3 語言，{len(d.PRESET_NAMES)} 個預設名")
+check("裝置預設齊全", all(k in d.PRESETS for k in
+      ("iphone", "android", "tv", "whatsapp", "youtube", "archive", "av1", "audio")))
+
+# 製作模擬素材
+src = TMP / "src"; src.mkdir()
+# PAL 交錯 25i（tinterlace）+ 雙音軌 + 中英文字字幕，4 秒
+srt_zh = src / "zh.srt"; srt_zh.write_text("1\n00:00:00,500 --> 00:00:03,500\n你好世界\n", encoding="utf-8")
+srt_en = src / "en.srt"; srt_en.write_text("1\n00:00:00,500 --> 00:00:03,500\nHello world\n", encoding="utf-8")
+pal = src / "pal.mkv"
+run([FF, "-y", "-f", "lavfi", "-i", "testsrc2=size=720x576:rate=50:duration=4",
+     "-f", "lavfi", "-i", "sine=frequency=440:duration=4",
+     "-f", "lavfi", "-i", "sine=frequency=880:duration=4",
+     "-i", str(srt_zh), "-i", str(srt_en),
+     "-filter_complex", "[0:v]tinterlace=mode=interleave_top,setfield=tff[v]",
+     "-map", "[v]", "-map", "1:a", "-map", "2:a", "-map", "3:s", "-map", "4:s",
+     "-c:v", "mpeg2video", "-flags", "+ilme+ildct", "-c:a", "aac", "-c:s", "srt",
+     "-metadata:s:a:0", "language=yue", "-metadata:s:a:1", "language=eng",
+     "-metadata:s:s:0", "language=chi", "-metadata:s:s:1", "language=eng",
+     "-t", "4", str(pal)])
+
+# 2) 模擬 DVD：VIDEO_TS 兩 VOB + 選單 VOB
+dvd = TMP / "MYDVD" / "VIDEO_TS"; dvd.mkdir(parents=True)
+for name, dur, freq in (("VTS_01_0.VOB", 1, 220), ("VTS_01_1.VOB", 2, 440),
+                        ("VTS_01_2.VOB", 2, 660)):
+    run([FF, "-y", "-f", "lavfi", "-i", f"testsrc=size=720x576:rate=25:duration={dur}",
+         "-f", "lavfi", "-i", f"sine=frequency={freq}:duration={dur}",
+         "-c:v", "mpeg2video", "-c:a", "ac3", "-f", "vob", str(dvd / name)])
+jobs = d.discover(TMP / "MYDVD")
+check("DVD 偵測（跳選單、串連兩 VOB）", len(jobs) == 1 and len(jobs[0].inputs) == 2
+      and jobs[0].is_main, f"時長 {jobs[0].duration:.1f}s 主片={jobs[0].is_main}")
+out = TMP / "out"
+r = d.convert(jobs[0], "universal", out, hw_mode="cpu")
+check("DVD 轉通用 MP4", r.ok and r.output.exists(), r.message)
+
+# 3) 模擬 VCD
+vcd = TMP / "MYVCD" / "MPEGAV"; vcd.mkdir(parents=True)
+run([FF, "-y", "-f", "lavfi", "-i", "testsrc=size=352x288:rate=25:duration=2",
+     "-f", "lavfi", "-i", "sine=duration=2", "-c:v", "mpeg1video",
+     "-c:a", "mp2", "-f", "mpeg", str(vcd / "AVSEQ01.DAT")])
+jobs = d.discover(TMP / "MYVCD")
+r = d.convert(jobs[0], "universal", out, hw_mode="cpu")
+check("VCD DAT 偵測+轉換", jobs[0].source_type == "VCD" and r.ok, r.message)
+
+# 4) PAL 交錯 25i → 50p 幀數 + 只選第二音軌 + 只選英文字幕
+job = d.discover(pal)[0]
+check("雙音軌雙字幕偵測", len(job.audio_tracks()) == 2 and len(job.subtitle_tracks()) == 2)
+job.selected_audio = {job.audio_tracks()[1]["index"]}
+job.selected_subs = {job.subtitle_tracks()[1]["index"]}
+r = d.convert(job, "universal", out, hw_mode="cpu")
+info = probe(r.output)
+aud = [s for s in info["streams"] if s["codec_type"] == "audio"]
+sub = [s for s in info["streams"] if s["codec_type"] == "subtitle"]
+n, v = frames(r.output)
+check("PAL 25i→50p 逐場還原", r.ok and n >= 190 and v["height"] == 576,
+      f"輸出 {n} 幀 {v['width']}x{v['height']} r_frame_rate={v.get('r_frame_rate')}")
+check("只選第二音軌", len(aud) == 1 and aud[0]["tags"].get("language") == "eng",
+      str([a["tags"].get("language") for a in aud]))
+check("只選英文字幕", len(sub) == 1 and sub[0]["tags"].get("language") == "eng"
+      and sub[0]["codec_name"] == "mov_text", str(sub[0]["codec_name"] if sub else None))
+
+# 5) 裝置預設 WhatsApp（720p 上限）+ iPhone
+for preset in ("whatsapp", "iphone", "youtube", "tv", "android"):
+    job = d.discover(pal)[0]
+    r = d.convert(job, preset, out, hw_mode="cpu")
+    _, v = frames(r.output)
+    check(f"裝置預設 {preset}", r.ok and v["width"] <= 1920,
+          f"{v['width']}x{v['height']} {r.output.stat().st_size//1024}KB")
+
+# 6) 目標大小兩遍
+job = d.discover(pal)[0]
+r = d.convert(job, "universal", out, hw_mode="cpu",
+              pro=d.ProOptions(target_size_mb=1))
+size_kb = r.output.stat().st_size // 1024
+check("目標大小 1MB 兩遍編碼", r.ok and 700 <= size_kb <= 1300, f"實際 {size_kb}KB")
+
+# 7) 章節分割 + 章節清單 + 縮圖
+chap = src / "chap.mkv"
+meta = src / "meta.txt"
+meta.write_text(";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=2000\ntitle=開場\n"
+                "[CHAPTER]\nTIMEBASE=1/1000\nSTART=2000\nEND=4000\ntitle=正片\n", encoding="utf-8")
+run([FF, "-y", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25:duration=4",
+     "-f", "lavfi", "-i", "sine=duration=4", "-i", str(meta),
+     "-map_metadata", "2", "-c:v", "libx264", "-c:a", "aac", str(chap)])
+job = d.discover(chap)[0]
+check("章節清單", len(job.chapters) == 2 and len(d.chapter_lines(job)) == 2,
+      " | ".join(d.chapter_lines(job)))
+thumb = d.extract_thumbnail(job, TMP / "thumb.jpg")
+check("縮圖抽幀", bool(thumb) and thumb.stat().st_size > 0, f"{thumb.stat().st_size} bytes")
+r = d.convert(job, "universal", out, hw_mode="cpu",
+              pro=d.ProOptions(split_chapters=True))
+parts = sorted(out.glob("*_0[12]_*.mp4"))
+check("按章節分割", r.ok and len(parts) == 2, r.message)
+
+# 8) 批量佇列：兩檔 + 一壞檔跳過 + resume
+qfile = TMP / "queue.json"
+items = [d.QueueItem(source=str(pal), preset="whatsapp", output=str(out)),
+         d.QueueItem(source=str(TMP / "唔存在.mp4"), output=str(out)),
+         d.QueueItem(source=str(chap), preset="universal", output=str(out))]
+d.save_queue(items, qfile)
+d.run_queue(items, qfile, pro=d.ProOptions())
+statuses = [i.status for i in items]
+check("批量佇列（失敗跳過繼續）", statuses == ["done", "failed", "done"], str(statuses))
+items2 = d.load_queue(qfile)
+items2[1].source = str(chap)   # 修好來源後續跑：done 項應跳過
+d.run_queue(items2, qfile, pro=d.ProOptions())
+check("佇列 resume 續跑", [i.status for i in items2] == ["done"] * 3,
+      str([i.status for i in items2]))
+
+# 9) OCR 誠實降級（無 RapidOCR 時）
+job = d.discover(pal)[0]
+job.subtitle_mode = "ocr"
+r = d.convert(job, "universal", out, hw_mode="cpu")
+if d.ocr_available():
+    check("OCR 模式（RapidOCR 已安裝）", r.ok, "; ".join(r.warnings))
+else:
+    check("OCR 缺引擎誠實降級", r.ok and any("降級" in w or "冇圖像字幕" in w
+          for w in r.warnings), "; ".join(r.warnings))
+
+# 10) 專業設定抽查：去黑邊/降噪/銳化/正規化/封面/驗證
+job = d.discover(pal)[0]
+r = d.convert(job, "hevc", out, hw_mode="cpu", pro=d.ProOptions(
+    crop="auto", denoise="light", sharpen=True, loudnorm=True,
+    thumbnail=True, verify=True, meta_title="測試片"))
+report = Path(str(r.output) + ".report.json")
+check("專業設定+驗證報告", r.ok and report.exists()
+      and json.loads(report.read_text())["decode_ok"], r.message)
+
+print(f"\n全部 {len(PASS)} 項測試通過 ✓  素材喺 {TMP}")

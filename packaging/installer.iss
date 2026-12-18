@@ -1,6 +1,6 @@
 ; Inno Setup 安裝檔腳本（Windows）：先執行 build_windows.bat，再用 Inno Setup 編譯呢個檔
 #define MyAppName "DiscToVideo 影片光碟轉檔"
-#define MyAppVersion "1.2.0"
+#define MyAppVersion "2.0.0"
 [Setup]
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}

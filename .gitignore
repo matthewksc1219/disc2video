@@ -4,3 +4,8 @@ build/
 dist/
 *.log
 .DS_Store
+
+packaging/bundled-tools/
+dist/
+build/
+__pycache__/

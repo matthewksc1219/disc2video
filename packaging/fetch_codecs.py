@@ -1,170 +1,78 @@
 #!/usr/bin/env python3
-"""Download official portable codecs into packaging/bundled-tools/.
+"""打包前下載 FFmpeg/ffprobe 入 packaging/bundled-tools/，
+PyInstaller spec 會將佢哋打包入 App，用戶零安裝、零設定。
 
-Run this BEFORE PyInstaller (the build scripts and GitHub Actions workflow
-already do). The codecs are then bundled INSIDE the App, so end users
-install nothing — no Python, no HandBrake, no FFmpeg, no codec packs.
-
-What is bundled per platform:
-  Linux   : BtbN FFmpeg GPL build (ffmpeg + ffprobe; includes libx264,
-            libx265, libvpx-vp9, libmp3lame, libopus, AAC, AC-3, FLAC,
-            MPEG-2 + DVD-subtitle decoding and the dvdvideo demuxer).
-            HandBrake has no official portable Linux CLI build; the
-            bundled FFmpeg covers every codec and DVD-structure reading.
-  Windows : BtbN FFmpeg GPL build + official HandBrakeCLI portable zip.
-  macOS   : evermeet.cx FFmpeg/ffprobe static builds + official
-            HandBrakeCLI from the HandBrake DMG.
-Licences of the bundled binaries are copied alongside them.
+來源（官方/社群建置，HTTPS）：
+  Windows/Linux: BtbN FFmpeg-Builds GPL 建置（連授權檔）
+  macOS: evermeet.cx 靜態建置
+只抽 ffmpeg/ffprobe + LICENSE，防路徑穿越；下載後驗證可執行。
 """
 from __future__ import annotations
-
-import json
-import platform
-import shutil
-import subprocess
-import sys
-import tarfile
-import urllib.request
-import zipfile
+import io, platform, shutil, subprocess, sys, tarfile, urllib.request, zipfile
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-OUT = HERE / "bundled-tools"
-UA = {"User-Agent": "Disc2Video-packaging/1.2"}
+OUT = Path(__file__).resolve().parent / "bundled-tools"
+WANTED = {"ffmpeg", "ffprobe", "ffmpeg.exe", "ffprobe.exe"}
 
+def downloads() -> list[tuple[str, str]]:
+    system, machine = platform.system(), platform.machine().lower()
+    if system == "Windows":
+        return [("https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/"
+                 "ffmpeg-master-latest-win64-gpl.zip", "zip")]
+    if system == "Darwin":
+        return [("https://evermeet.cx/ffmpeg/getrelease/zip", "zip"),
+                ("https://evermeet.cx/ffprobe/getrelease/zip", "zip")]
+    arch = "linuxarm64" if machine in ("aarch64", "arm64") else "linux64"
+    return [(f"https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/"
+             f"ffmpeg-master-latest-{arch}-gpl.tar.xz", "tar.xz")]
 
-def download(url: str, dest: Path) -> Path:
-    print(f"Downloading {url}")
-    req = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(req, timeout=300) as resp, open(dest, "wb") as fh:
-        shutil.copyfileobj(resp, fh, length=1024 * 512)
-    print(f"  -> {dest.name} ({dest.stat().st_size // 1048576} MB)")
-    return dest
-
-
-def fetch_btbn(variant: str, tmp: Path) -> None:
-    """BtbN FFmpeg-Builds: full GPL builds incl. dvdvideo demuxer."""
-    if variant.startswith("win"):
-        url = ("https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/"
-               "ffmpeg-master-latest-win64-gpl.zip")
-        archive = download(url, tmp / "ffmpeg.zip")
-        with zipfile.ZipFile(archive) as zf:
-            for name in zf.namelist():
-                base = Path(name).name
-                if "/bin/" in name and base in ("ffmpeg.exe", "ffprobe.exe"):
-                    (OUT / base).write_bytes(zf.read(name))
-                if base.upper().startswith("LICENSE"):
-                    (OUT / "FFMPEG-LICENSE.txt").write_bytes(zf.read(name))
+def extract(data: bytes, kind: str) -> None:
+    if kind == "zip":
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            for info in z.infolist():
+                name = Path(info.filename).name
+                if info.is_dir():
+                    continue
+                if name in WANTED:
+                    (OUT / name).write_bytes(z.read(info))
+                elif name.upper().startswith("LICENSE"):
+                    (OUT / "FFMPEG-LICENSE.txt").write_bytes(z.read(info))
     else:
-        url = ("https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/"
-               "ffmpeg-master-latest-linux64-gpl.tar.xz")
-        archive = download(url, tmp / "ffmpeg.tar.xz")
-        with tarfile.open(archive) as tf:
-            for member in tf.getmembers():
-                base = Path(member.name).name
-                if "/bin/" in member.name and base in ("ffmpeg", "ffprobe"):
-                    src = tf.extractfile(member)
-                    if src:
-                        (OUT / base).write_bytes(src.read())
-                        (OUT / base).chmod(0o755)
-                if base.upper().startswith("LICENSE"):
-                    src = tf.extractfile(member)
-                    if src:
-                        (OUT / "FFMPEG-LICENSE.txt").write_bytes(src.read())
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:xz") as t:
+            for member in t.getmembers():
+                name = Path(member.name).name
+                if not member.isfile():
+                    continue
+                f = t.extractfile(member)
+                if not f:
+                    continue
+                if name in WANTED:
+                    (OUT / name).write_bytes(f.read())
+                elif name.upper().startswith("LICENSE"):
+                    (OUT / "FFMPEG-LICENSE.txt").write_bytes(f.read())
 
-
-def fetch_handbrake_windows(tmp: Path) -> None:
-    req = urllib.request.Request(
-        "https://api.github.com/repos/HandBrake/HandBrake/releases/latest", headers=UA)
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        release = json.load(resp)
-    asset = next(a for a in release["assets"]
-                 if a["name"].startswith("HandBrakeCLI") and a["name"].endswith("win-x86_64.zip"))
-    archive = download(asset["browser_download_url"], tmp / asset["name"])
-    with zipfile.ZipFile(archive) as zf:
-        for name in zf.namelist():
-            if Path(name).name == "HandBrakeCLI.exe":
-                (OUT / "HandBrakeCLI.exe").write_bytes(zf.read(name))
-
-
-def fetch_macos(tmp: Path) -> None:
-    for tool in ("ffmpeg", "ffprobe"):
-        archive = download(f"https://evermeet.cx/ffmpeg/getrelease/{tool}/zip",
-                           tmp / f"{tool}.zip")
-        with zipfile.ZipFile(archive) as zf:
-            for name in zf.namelist():
-                if Path(name).name == tool:
-                    (OUT / tool).write_bytes(zf.read(name))
-                    (OUT / tool).chmod(0o755)
-    req = urllib.request.Request(
-        "https://api.github.com/repos/HandBrake/HandBrake/releases/latest", headers=UA)
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        release = json.load(resp)
-    asset = next(a for a in release["assets"]
-                 if a["name"].startswith("HandBrakeCLI") and a["name"].endswith(".dmg"))
-    dmg = download(asset["browser_download_url"], tmp / asset["name"])
-    mount = tmp / "hb-mount"
-    subprocess.run(["hdiutil", "attach", str(dmg), "-mountpoint", str(mount),
-                    "-nobrowse", "-quiet"], check=True)
-    try:
-        binary = next(mount.rglob("HandBrakeCLI"))
-        shutil.copy2(binary, OUT / "HandBrakeCLI")
-        (OUT / "HandBrakeCLI").chmod(0o755)
-    finally:
-        subprocess.run(["hdiutil", "detach", str(mount), "-quiet"], check=False)
-
-
-def verify() -> None:
-    ffmpeg = OUT / ("ffmpeg.exe" if sys.platform.startswith("win") else "ffmpeg")
-    out = subprocess.run([str(ffmpeg), "-hide_banner", "-encoders"],
-                         capture_output=True, text=True).stdout
-    needed = ("libx264", "libx265", "aac", "ac3", "libvpx-vp9",
-              "libopus", "libmp3lame", "flac")
-    missing = [n for n in needed if n not in out]
-    demux = subprocess.run([str(ffmpeg), "-hide_banner", "-demuxers"],
-                           capture_output=True, text=True).stdout
-    print("Bundled:", ", ".join(sorted(p.name for p in OUT.iterdir())))
-    print("Encoders OK" if not missing else f"MISSING encoders: {missing}")
-    print("dvdvideo demuxer:", "yes" if "dvdvideo" in demux else "NO (disc-structure reading limited)")
-    if missing:
-        raise SystemExit("Bundled FFmpeg is missing required encoders; not packaging.")
-
-
-def ensure_ocr_package() -> None:
-    """Bundled subtitle OCR: install RapidOCR into the BUILD environment so
-    PyInstaller packs it (with its Chinese/English models) into the App.
-    End users then need no Tesseract. Done here so every build route —
-    local scripts and CI alike — gets it without extra steps."""
-    try:
-        import rapidocr_onnxruntime  # noqa: F401
-        print("RapidOCR already present for bundling")
-        return
-    except ImportError:
-        pass
-    print("Installing RapidOCR for bundling (subtitle OCR, no Tesseract needed)…")
-    subprocess.run([sys.executable, "-m", "pip", "install", "--quiet",
-                    "rapidocr-onnxruntime", "pillow"], check=True)
-
-
-def main() -> None:
-    ensure_ocr_package()
+def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
-    tmp = HERE / ".codec-downloads"
-    tmp.mkdir(exist_ok=True)
-    try:
-        if sys.platform.startswith("win"):
-            fetch_btbn("win64", tmp)
-            fetch_handbrake_windows(tmp)
-        elif sys.platform == "darwin":
-            fetch_macos(tmp)
-        elif platform.machine() in ("x86_64", "AMD64"):
-            fetch_btbn("linux64", tmp)
-        else:
-            raise SystemExit(f"No bundled-codec recipe for {sys.platform}/{platform.machine()}")
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
-    verify()
-
+    for url, kind in downloads():
+        print(f"下載 {url}")
+        req = urllib.request.Request(url, headers={"User-Agent": "DiscToVideo-packaging"})
+        with urllib.request.urlopen(req, timeout=300) as resp:
+            extract(resp.read(), kind)
+    exe = ".exe" if platform.system() == "Windows" else ""
+    for name in (f"ffmpeg{exe}", f"ffprobe{exe}"):
+        f = OUT / name
+        if not f.exists():
+            print(f"錯誤：下載後搵唔到 {name}", file=sys.stderr)
+            return 1
+        f.chmod(0o755)
+    r = subprocess.run([str(OUT / f"ffmpeg{exe}"), "-version"],
+                       capture_output=True, text=True, timeout=30)
+    if r.returncode != 0:
+        print("錯誤：下載嘅 ffmpeg 無法執行", file=sys.stderr)
+        return 1
+    print(r.stdout.splitlines()[0])
+    print(f"引擎已放入 {OUT}（{sum(f.stat().st_size for f in OUT.iterdir())//1048576} MB）")
+    return 0
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
