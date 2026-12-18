@@ -13,6 +13,9 @@ SHOTS = [
     ("extra-large.png", {"mode": "normal", "font_scale": "extra"}),
     ("high-contrast.png", {"mode": "normal", "font_scale": "large",
                            "high_contrast": True}),
+    ("collection.png", {"mode": "normal", "font_scale": "large"}, "collection"),
+    ("ai-translate.png", {"mode": "advanced", "font_scale": "standard"},
+     "ai_translate"),
 ]
 
 def main() -> int:
@@ -21,11 +24,13 @@ def main() -> int:
     except ImportError:
         print("需要 Pillow 先影到截圖：pip install pillow"); return 1
     OUT.mkdir(parents=True, exist_ok=True)
-    for name, cfg in SHOTS:
+    for shot in SHOTS:
+        name, cfg = shot[0], shot[1]
+        open_win = shot[2] if len(shot) > 2 else ""
         with tempfile.TemporaryDirectory() as home:
             cfg_dir = Path(home) / ".disc2video"; cfg_dir.mkdir()
             (cfg_dir / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
-            env = dict(os.environ, HOME=home)
+            env = dict(os.environ, HOME=home, DISC2VIDEO_OPEN=open_win)
             proc = subprocess.Popen([sys.executable, str(ROOT / "disc_to_video.py")],
                                     env=env, cwd=ROOT)
             try:

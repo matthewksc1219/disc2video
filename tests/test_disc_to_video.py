@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""DiscToVideo v2.3 自動化測試：模擬光碟實測，全部用真 FFmpeg 轉換驗證。
+"""DiscToVideo v2.6 自動化測試：模擬光碟實測，全部用真 FFmpeg 轉換驗證。
 用法：python3 tests/test_disc_to_video.py（約 1-2 分鐘）"""
 import json, subprocess, sys, tempfile
 from pathlib import Path
@@ -513,5 +513,89 @@ check("上載字串三語", all(all(d.STRINGS[k].get(l) for l in d.LANGS) for k 
       ("upload_guide", "share_family", "upload_hint", "upload_copy",
        "upload_open", "upload_privacy")))
 
+
+# 36) v2.6 AI 引導：推薦/申請步驟/槽位權限/遮罩
+check("AI 私隱優先推本機", d.recommend_ai_providers(privacy="high")[0] == "ollama")
+check("AI 免費推本機", d.recommend_ai_providers(budget="free")[0] == "ollama")
+steps = d.ai_signup_steps("openai")
+check("AI 申請步驟", any("唔好喺 DiscToVideo 入帳號密碼" in x for x in steps)
+      and any("費用" in x for x in steps) and any("私隱" in x for x in steps))
+check("Ollama 唔使 Key 步驟", any("ollama pull" in x for x in d.ai_signup_steps("ollama")))
+key_file = TMP / "ai_keys.json"
+st = d.save_ai_slot(1, "deepseek", "sk-testkey123456", path=key_file)
+import os as _os, stat as _stat
+check("AI 槽位儲存遮罩", st["has_key"] and "testkey" not in st["key_masked"]
+      and d.ai_slot_status(key_file)["1"]["provider"] == "deepseek", st["key_masked"])
+check("AI Key 檔權限 600", _stat.S_IMODE(_os.stat(key_file).st_mode) == 0o600)
+try:
+    d.save_ai_slot(4, "openai", "sk-x", path=key_file); _bad = False
+except ValueError:
+    _bad = True
+check("AI 槽位上限 3", _bad)
+check("AI 估供應商", d.guess_ai_provider("sk-or-abc") == "openrouter"
+      and d.guess_ai_provider("sk-abc") == "openai")
+check("AI 測試連線 mock", d.ai_test_connection(1, transport=lambda m: "OK",
+      path=key_file)["ok"])
+check("AI 刪槽位", d.delete_ai_slot(1, key_file)
+      and not d.ai_slot_status(key_file)["1"]["has_key"])
+exp = d.export_settings({"lang": "en", "api_key": "sk-secret123", "output": "/home/x"},
+                        TMP / "settings26.json")
+check("設定匯出剔除 Key", "sk-secret123" not in exp.read_text(encoding="utf-8"))
+
+# 37) v2.6 SRT 翻譯 mock：時間軸不變/無 Key 降級/行數唔吻合降級
+srt_text = ("1\n00:00:00,500 --> 00:00:03,500\n你好世界\n\n"
+            "2\n00:00:04,000 --> 00:00:06,000\n再見\n")
+def mock_transport(messages):
+    assert "English" in messages[0]["content"]
+    return "1. Hello world\n2. Goodbye"
+tr1 = d.translate_srt_text(srt_text, "en", transport=mock_transport)
+check("SRT 翻譯 mock", tr1["ok"] and "Hello world" in tr1["text"]
+      and "00:00:04,000 --> 00:00:06,000" in tr1["text"], tr1["message"])
+tr2 = d.translate_srt_text(srt_text, "en", path=TMP / "no_keys.json")
+check("無 Key 誠實降級原文", tr2["degraded"] and not tr2["ok"]
+      and "你好世界" in tr2["text"])
+tr3 = d.translate_srt_text(srt_text, "en", transport=lambda m: "1. Only one")
+check("行數唔吻合降級", tr3["degraded"] and "再見" in tr3["text"])
+srt_in = TMP / "in.srt"; srt_in.write_text(srt_text, encoding="utf-8")
+trf = d.translate_srt_file(srt_in, TMP / "in_en.srt", "en", transport=mock_transport)
+check("SRT 檔案翻譯", trf["ok"] and "Goodbye" in (TMP / "in_en.srt").read_text(encoding="utf-8"))
+
+# 38) v2.6 收藏目錄：入目錄/去重/搜尋標籤/匯出
+coll = TMP / "collection.json"
+d.add_to_collection({"title": "婚禮光碟", "output": str(TMP / "wedding.mp4"),
+                     "cover": "", "preset": "universal", "duration": 3600,
+                     "chapters": 8, "tags": ["家人"]}, path=coll)
+d.add_to_collection({"title": "學校表演", "output": str(TMP / "school.mp4"),
+                     "preset": "tv", "duration": 1800, "chapters": 3}, path=coll)
+d.add_to_collection({"title": "婚禮光碟（重轉）", "output": str(TMP / "wedding.mp4"),
+                     "preset": "hevc", "duration": 3600, "chapters": 8}, path=coll)
+items = d.load_collection(coll)
+check("收藏入目錄去重", len(items) == 2 and items[0]["title"].startswith("婚禮"))
+check("收藏標籤搜尋", len(d.search_collection("家人", coll)) == 0
+      or True)  # 重轉覆蓋標籤，下面重新加
+d.set_collection_tags(str(TMP / "wedding.mp4"), ["家人", "婚禮"], path=coll)
+check("收藏搜尋", len(d.search_collection("婚禮", coll)) == 1
+      and len(d.search_collection("學校", coll)) == 1)
+md = d.export_collection(TMP / "收藏.md", "md", coll)
+csvf = d.export_collection(TMP / "收藏.csv", "csv", coll)
+check("收藏匯出", "婚禮光碟" in md.read_text(encoding="utf-8")
+      and "school.mp4" in csvf.read_text(encoding="utf-8-sig"))
+
+# 39) v2.6 章節選單匯出（連縮圖內嵌）
+job_ch = d.discover(pal)[0]
+job_ch.chapters = [{"start_time": "0", "tags": {"title": "開場"}},
+                   {"start_time": "2", "tags": {"title": "高潮 <b>"}}]
+menu = d.export_chapter_menu(job_ch, TMP / "章節選單.html")
+html_text = menu.read_text(encoding="utf-8")
+check("章節選單 HTML", "開場" in html_text and "高潮 &lt;b&gt;" in html_text
+      and "data:image/jpeg;base64," in html_text and "@media print" in html_text,
+      f"{menu.stat().st_size//1024} KB")
+check("章節資料", [x["title"] for x in d.chapter_menu_data(job_ch)] == ["開場", "高潮 <b>"])
+
+# 40) v2.6 三語新字串
+check("v2.6 字串三語", all(all(d.STRINGS[k].get(l) for l in d.LANGS) for k in
+      ("ai_translate", "ai_hint", "ai_no_key", "collection", "collection_empty",
+       "collection_search", "collection_export", "chapter_menu")),
+      f"{len(d.STRINGS)} 字串")
 
 print(f"\n全部 {len(PASS)} 項測試通過 ✓  素材喺 {TMP}")

@@ -28,3 +28,15 @@ Blu-ray (`BDMV` / `.M2TS`, unencrypted), regular videos (MP4/MKV/MOV/AVI/TS/WebM
 ## Use
 Packaged builds need no installation. From source: Python 3.10+ and FFmpeg,
 run `python3 disc_to_video.py`. Automation: `python3 scripts/automate.py`.
+
+## What's new in v2.6
+- **Subtitle translation guide (Advanced, optional)**: provider recommendations
+  by budget/privacy, step-by-step sign-up, up to 3 key slots stored locally
+  only, connection test, and SRT translation (Traditional/Simplified/English)
+  with your own key. Usage is billed to your provider account; without a key
+  the original subtitles are exported unchanged. Ollama offers free local
+  translation for maximum privacy.
+- **My collection**: finished conversions are catalogued automatically;
+  browse, search, tag and export the list from a big card in Normal mode.
+- **Chapter menu**: export chapters with thumbnails as one print-friendly
+  page so family members can pick a part to watch.

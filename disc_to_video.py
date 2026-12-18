@@ -24,6 +24,7 @@ DiscToVideo — 影片光碟一鍵轉影片檔
 v2.0：三語介面（繁/簡/英）、批量佇列連續跑、章節清單連縮圖、
 DVD 圖像字幕 OCR 轉文字（可選 RapidOCR，缺失時誠實降級）、
 打包版內置 FFmpeg 引擎，用戶零安裝。
+v2.6：字幕翻譯引導（自帶 AI Key，可選）、光碟收藏目錄、章節選單匯出。
 
 引擎：FFmpeg / FFprobe（自動喺 tools/、程式旁邊、PATH 入面搵）。
 本程式不包含、亦不會繞過 CSS / AACS 等光碟加密保護。
@@ -45,7 +46,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 APP_NAME = "DiscToVideo 影片光碟轉檔"
-VERSION = "2.5.0"
+VERSION = "2.6.0"
 
 VIDEO_EXTS = {".vob", ".mpg", ".mpeg", ".dat", ".m2ts", ".mts", ".ts",
               ".mp4", ".mkv", ".mov", ".avi", ".wmv", ".flv", ".webm",
@@ -270,6 +271,29 @@ STRINGS = {
  "upload_privacy": {"zh-Hant": "私隱建議：家庭影片預設不公開／私人；有小朋友出鏡要揀兒童內容標示；只上載自己有權分享嘅內容。",
                     "zh-Hans": "隐私建议：家庭影片默认不公开／私人；有小朋友出镜要选儿童内容标示；只上传自己有权分享的内容。",
                     "en": "Privacy: family videos default to unlisted/private; mark content made for kids when children appear; only upload content you have the right to share."},
+ "ai_translate": {"zh-Hant": "🌐 字幕翻譯引導（進階）", "zh-Hans": "🌐 字幕翻译引导（进阶）", "en": "🌐 Subtitle translation guide (advanced)"},
+ "ai_hint": {"zh-Hant": "可選功能：用你自己申請嘅 AI Key 翻譯字幕，費用由你嘅供應商帳戶支付；Key 只存呢部電腦，唔會上傳去我哋伺服器。冇 Key 都可以照常轉檔同匯出原文字幕。",
+             "zh-Hans": "可选功能：用你自己申请的 AI Key 翻译字幕，费用由你的供应商账户支付；Key 只存这部电脑，不会上传到我们服务器。没有 Key 也可照常转档和导出原文字幕。",
+             "en": "Optional: translate subtitles with your own AI key; usage is billed to your provider account. Keys stay on this computer and are never uploaded to us. Without a key, converting and exporting original subtitles still work."},
+ "ai_slot": {"zh-Hant": "Key 槽位", "zh-Hans": "Key 槽位", "en": "Key slot"},
+ "ai_provider": {"zh-Hant": "供應商", "zh-Hans": "供应商", "en": "Provider"},
+ "ai_key": {"zh-Hant": "API Key（只存本機）", "zh-Hans": "API Key（只存本机）", "en": "API key (stored locally only)"},
+ "ai_save_key": {"zh-Hant": "儲存 Key", "zh-Hans": "保存 Key", "en": "Save key"},
+ "ai_delete_key": {"zh-Hant": "刪除 Key", "zh-Hans": "删除 Key", "en": "Delete key"},
+ "ai_test": {"zh-Hant": "測試連線", "zh-Hans": "测试连接", "en": "Test connection"},
+ "ai_signup": {"zh-Hant": "申請步驟", "zh-Hans": "申请步骤", "en": "Sign-up steps"},
+ "ai_no_key": {"zh-Hant": "未有可用 Key：已匯出原文字幕，冇做翻譯。想翻譯請先喺進階模式申請同輸入自己嘅 Key。",
+               "zh-Hans": "没有可用 Key：已导出原文字幕，没有翻译。想翻译请先在进阶模式申请和输入自己的 Key。",
+               "en": "No usable key: exported the original subtitles without translation. Add your own key in Advanced mode to translate."},
+ "ai_pick_srt": {"zh-Hant": "揀 SRT 字幕檔翻譯", "zh-Hans": "选 SRT 字幕文件翻译", "en": "Choose an SRT file to translate"},
+ "ai_target": {"zh-Hant": "譯做", "zh-Hans": "译为", "en": "Translate to"},
+ "collection": {"zh-Hant": "📚 我的收藏", "zh-Hans": "📚 我的收藏", "en": "📚 My collection"},
+ "collection_empty": {"zh-Hant": "收藏目錄仲係空嘅：轉換完成後會自動加入。", "zh-Hans": "收藏目录还是空的：转换完成后会自动加入。", "en": "Your collection is empty. Finished conversions are added automatically."},
+ "collection_search": {"zh-Hant": "搜尋標題／標籤", "zh-Hans": "搜索标题／标签", "en": "Search title / tags"},
+ "collection_export": {"zh-Hant": "匯出收藏清單", "zh-Hans": "导出收藏清单", "en": "Export collection list"},
+ "collection_tags": {"zh-Hant": "標籤（逗號分隔）", "zh-Hans": "标签（逗号分隔）", "en": "Tags (comma separated)"},
+ "chapter_menu": {"zh-Hant": "📑 章節選單匯出", "zh-Hans": "📑 章节选单导出", "en": "📑 Export chapter menu"},
+ "chapter_menu_hint": {"zh-Hant": "匯出章節清單連縮圖做一頁，方便家人揀段睇（可列印）。", "zh-Hans": "导出章节清单连缩略图做一页，方便家人选段看（可打印）。", "en": "Export chapters with thumbnails as one page so family can pick a part (print-friendly)."},
 }
 PRESET_NAMES = {
  "universal": {"zh-Hant": "一鍵通用 MP4（推薦）", "zh-Hans": "一键通用 MP4（推荐）", "en": "Universal MP4 (recommended)"},
@@ -1101,6 +1125,7 @@ class ProOptions:
     sub_bg: str = ""                  # 字幕底色
     sub_position: str = ""            # bottom/top/middle（空=樣式預設）
     sub_offset: float = 0.0           # 字幕時間偏移秒（正=延後）
+    record_collection: bool = True    # v2.6 完成後自動入收藏目錄
 
 def detect_crop(job: Job) -> str:
     """抽中段畫面偵測黑邊，回傳 crop=W:H:X:Y 或空字串。"""
@@ -1365,7 +1390,8 @@ _PATH_KEYS = {"output", "source", "queue_file", "history_file"}
 def export_settings(cfg: dict, path: Path, strip_paths: bool = True) -> Path:
     """匯出設定 JSON；預設剔走個人路徑，方便試用者回報問題附上。"""
     data = {k: v for k, v in cfg.items()
-            if not (strip_paths and (k in _PATH_KEYS or
+            if not any(x in k.lower() for x in ("api_key", "apikey", "secret", "token", "password"))
+            and not (strip_paths and (k in _PATH_KEYS or
                     (isinstance(v, str) and (v.startswith("/") or ":\\" in v))))}
     data["_app"] = "DiscToVideo"
     data["_version"] = VERSION
@@ -1862,6 +1888,16 @@ def convert(job: Job, preset: str, out_dir: Path, hw_mode: str = "auto",
                                     "label": job.label, "preset": preset,
                                     "output": str(out), "ok": True,
                                     "message": out.name})
+                if pro.record_collection:
+                    try:
+                        cover = out.with_suffix(".jpg")
+                        add_to_collection({
+                            "title": job.label, "output": str(out),
+                            "cover": str(cover) if cover.exists() else "",
+                            "preset": preset, "duration": dur,
+                            "chapters": len(job.chapters), "tags": []})
+                    except Exception:
+                        pass
                 return Result(job, out, True,
                               f"{out.name}（{fmt_size(out.stat().st_size)}"
                               f"{'，' + fmt_duration(dur) if dur else ''}）",
@@ -2264,6 +2300,14 @@ def merge_jobs(jobs: list[Job], out_dir: Path, preset: str = "universal",
         record_history({"source": " + ".join(j.label for j in jobs),
                         "label": label, "preset": preset,
                         "output": str(out), "ok": True, "message": out.name})
+    if pro.record_collection:
+        try:
+            add_to_collection({"title": label, "output": str(out), "cover": "",
+                               "preset": preset, "duration": dur,
+                               "chapters": sum(len(j.chapters) for j in jobs) or len(jobs),
+                               "tags": []})
+        except Exception:
+            pass
     if progress:
         progress(1.0, f"合併完成 {out.name}")
     return Result(jobs[0], out, True,
@@ -2492,6 +2536,13 @@ def run_cli(args) -> int:
                 print(f"  ✓ 預覽畫面：{f}")
             if not made:
                 return 1
+        return 0
+    if getattr(args, "chapter_menu", False):
+        job = max(jobs, key=lambda j: j.duration)
+        out_html = export_chapter_menu(
+            job, out_dir_tools / f"{sanitize(job.label)}_章節選單.html",
+            lang=args.lang)
+        print(f"  ✓ 章節選單：{out_html}")
         return 0
     if getattr(args, "silence_report", False):
         for j in jobs:
@@ -2778,6 +2829,421 @@ def batch_rename(paths: list[Path], template: str, start: int = 1,
         results.append((src, dest))
     return results
 
+# ---------------------------------------------------------------- v2.6 字幕翻譯引導/收藏目錄/章節選單
+# 原則：AI Key 由用戶本人申請同輸入，只存本機（權限保護），唔上傳後端，
+# 費用自付明示；冇 Key 誠實降級，唔假裝翻譯咗。測試用 mock transport，
+# 唔會真連外部 API。
+AI_KEY_FILE = CONFIG_DIR / "ai_keys.json"
+AI_KEY_SLOTS = 3
+AI_PROVIDERS = {
+    "openai": {"name": "OpenAI", "base_url": "https://api.openai.com/v1",
+               "model": "gpt-4o-mini", "signup_url": "https://platform.openai.com/api-keys",
+               "cost": "按用量收費，細模型平；價錢以官網為準",
+               "privacy": "字幕文字會傳去 OpenAI 處理",
+               "best_for": "質素穩定、文件齊全"},
+    "deepseek": {"name": "DeepSeek", "base_url": "https://api.deepseek.com/v1",
+                 "model": "deepseek-chat", "signup_url": "https://platform.deepseek.com/api_keys",
+                 "cost": "按用量收費，通常較平；價錢以官網為準",
+                 "privacy": "字幕文字會傳去 DeepSeek 處理",
+                 "best_for": "預算優先、中文唔錯"},
+    "qwen": {"name": "通義千問 Qwen（阿里雲）",
+             "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+             "model": "qwen-turbo", "signup_url": "https://bailian.console.aliyun.com/",
+             "cost": "按用量收費，有免費額度活動（以官網為準）",
+             "privacy": "字幕文字會傳去阿里雲處理",
+             "best_for": "簡繁中文強、大中華用戶"},
+    "openrouter": {"name": "OpenRouter", "base_url": "https://openrouter.ai/api/v1",
+                   "model": "openai/gpt-4o-mini",
+                   "signup_url": "https://openrouter.ai/keys",
+                   "cost": "一個 Key 用多個模型，有免費模型；價錢以官網為準",
+                   "privacy": "字幕文字經 OpenRouter 傳去所選模型供應商",
+                   "best_for": "想試唔同模型、唔想開多個帳號"},
+    "ollama": {"name": "Ollama（本機，唔使 Key）",
+               "base_url": "http://localhost:11434/v1", "model": "qwen2.5",
+               "signup_url": "https://ollama.com/download",
+               "cost": "免費，用自己電腦算力；要自己安裝同下載模型",
+               "privacy": "全本機處理，字幕唔出呢部電腦（私隱最好）",
+               "best_for": "私隱優先、唔想畀錢"},
+    "custom": {"name": "自訂（OpenAI 相容 API）", "base_url": "", "model": "",
+               "signup_url": "", "cost": "視乎你嘅供應商",
+               "privacy": "字幕文字會傳去你填嘅伺服器",
+               "best_for": "已有公司/自架 API"},
+}
+AI_LANG_NAMES = {"zh-Hant": "繁體中文（香港用字）", "zh-Hans": "简体中文",
+                 "en": "English"}
+
+def recommend_ai_providers(use_case: str = "subtitle", budget: str = "low",
+                           privacy: str = "normal") -> list[str]:
+    """按用途/預算/私隱推薦供應商次序（只推薦，帳號由用戶本人申請）。"""
+    if privacy == "high":
+        return ["ollama", "custom", "openai"]
+    if budget == "free":
+        return ["ollama", "openrouter", "qwen", "deepseek"]
+    if budget == "quality":
+        return ["openai", "qwen", "openrouter", "deepseek"]
+    return ["deepseek", "qwen", "openai", "openrouter", "ollama"]
+
+def ai_signup_steps(provider: str, lang: str = "zh-Hant") -> list[str]:
+    """逐步申請清單（用戶本人申請，程式唔代辦、唔收密碼）。"""
+    info = AI_PROVIDERS.get(provider)
+    if not info:
+        return [f"未知供應商：{provider}"]
+    if provider == "ollama":
+        return ["1. 去 ollama.com 下載安裝 Ollama（免費）。",
+                "2. 開終端機執行：ollama pull qwen2.5（下載模型，只需一次）。",
+                "3. 返嚟呢度揀 Ollama 槽位，唔使填 Key，撳「測試連線」。",
+                "4. 私隱最好：字幕全程喺你部電腦處理，唔出互聯網。"]
+    steps = [f"1. 開申請頁（{info['name']}）：{info['signup_url']}",
+             "2. 用你自己嘅電郵註冊/登入（唔好喺 DiscToVideo 入帳號密碼）。",
+             "3. 按供應商要求完成驗證；如要綁付款方式，先睇清楚收費同用量上限，"
+             "建議設定每月用量上限防超支。",
+             "4. 喺 API Keys 頁面建立新 Key，複製一次（通常只顯示一次）。",
+             "5. 返嚟 DiscToVideo 進階模式「字幕翻譯引導」，貼入 Key 槽位儲存，"
+             "撳「測試連線」確認。",
+             f"6. 費用：{info['cost']}；由你嘅供應商帳戶支付，DiscToVideo 唔經手。",
+             f"7. 私隱：{info['privacy']}；敏感內容請考慮 Ollama 本機模式。"]
+    return steps
+
+def guess_ai_provider(api_key: str) -> str:
+    """由 Key 前綴估計供應商（只作填表方便，估唔到回傳空）。"""
+    key = (api_key or "").strip()
+    if key.startswith("sk-or-"):
+        return "openrouter"
+    if key.startswith("sk-"):
+        return "openai"
+    return ""
+
+def mask_key(api_key: str) -> str:
+    key = (api_key or "").strip()
+    if not key:
+        return ""
+    return (key[:3] + "…" + key[-2:]) if len(key) > 6 else "•••"
+
+def load_ai_slots(path: Path | None = None) -> dict:
+    try:
+        data = json.loads((path or AI_KEY_FILE).read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+def _write_ai_slots(data: dict, path: Path | None = None) -> Path:
+    target = path or AI_KEY_FILE
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(target.parent, 0o700)
+    except Exception:
+        pass
+    tmp = target.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    try:
+        os.chmod(tmp, 0o600)
+    except Exception:
+        pass
+    tmp.replace(target)
+    try:
+        os.chmod(target, 0o600)
+    except Exception:
+        pass
+    return target
+
+def save_ai_slot(slot: int, provider: str, api_key: str = "",
+                 base_url: str = "", model: str = "",
+                 path: Path | None = None) -> dict:
+    """儲存 Key 槽位（最多 3 個）。Key 只存本機權限保護檔案，唔上傳。"""
+    if not 1 <= int(slot) <= AI_KEY_SLOTS:
+        raise ValueError(f"槽位要 1–{AI_KEY_SLOTS}。")
+    if provider not in AI_PROVIDERS:
+        raise ValueError(f"未知供應商：{provider}")
+    info = AI_PROVIDERS[provider]
+    if provider != "ollama" and not (api_key or "").strip():
+        raise ValueError("呢個供應商需要 API Key（Ollama 本機先唔使）。")
+    data = load_ai_slots(path)
+    entry = {"provider": provider, "api_key": (api_key or "").strip(),
+             "base_url": (base_url or info["base_url"]).rstrip("/"),
+             "model": model or info["model"]}
+    if provider == "custom" and not entry["base_url"]:
+        raise ValueError("自訂供應商要填 Base URL。")
+    data[str(int(slot))] = entry
+    _write_ai_slots(data, path)
+    return ai_slot_status(path)[str(int(slot))]
+
+def delete_ai_slot(slot: int, path: Path | None = None) -> bool:
+    data = load_ai_slots(path)
+    if str(int(slot)) in data:
+        del data[str(int(slot))]
+        _write_ai_slots(data, path)
+        return True
+    return False
+
+def ai_slot_status(path: Path | None = None) -> dict:
+    """槽位狀態（唔回傳完整 Key，只回遮罩）。"""
+    data = load_ai_slots(path)
+    out = {}
+    for i in range(1, AI_KEY_SLOTS + 1):
+        e = data.get(str(i)) or {}
+        out[str(i)] = {"slot": i, "provider": e.get("provider", ""),
+                       "model": e.get("model", ""), "base_url": e.get("base_url", ""),
+                       "has_key": bool(e.get("api_key")) or e.get("provider") == "ollama",
+                       "key_masked": mask_key(e.get("api_key", ""))}
+    return out
+
+def _ai_entry(slot: int | None = None, path: Path | None = None) -> dict | None:
+    data = load_ai_slots(path)
+    if slot:
+        e = data.get(str(int(slot)))
+        return e if e and (e.get("api_key") or e.get("provider") == "ollama") else None
+    for i in range(1, AI_KEY_SLOTS + 1):
+        e = data.get(str(i))
+        if e and (e.get("api_key") or e.get("provider") == "ollama"):
+            return e
+    return None
+
+def _openai_compatible_transport(entry: dict):
+    """真連線 transport：OpenAI 相容 /chat/completions（用戶自帶 Key）。"""
+    import urllib.request
+    def transport(messages: list[dict]) -> str:
+        body = json.dumps({"model": entry.get("model") or "gpt-4o-mini",
+                           "messages": messages, "temperature": 0.2}).encode("utf-8")
+        req = urllib.request.Request(
+            entry["base_url"].rstrip("/") + "/chat/completions", data=body,
+            headers={"Content-Type": "application/json",
+                     **({"Authorization": "Bearer " + entry["api_key"]}
+                        if entry.get("api_key") else {})})
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        return data["choices"][0]["message"]["content"]
+    return transport
+
+def ai_test_connection(slot: int | None = None, transport=None,
+                       path: Path | None = None) -> dict:
+    entry = _ai_entry(slot, path)
+    if not entry:
+        return {"ok": False, "message": tr("ai_no_key")}
+    try:
+        reply = (transport or _openai_compatible_transport(entry))(
+            [{"role": "user", "content": "Reply with OK only."}])
+        return {"ok": bool(str(reply).strip()),
+                "message": f"{AI_PROVIDERS.get(entry['provider'], {}).get('name', entry['provider'])} 連線成功。"}
+    except Exception as e:
+        return {"ok": False, "message": f"連線失敗：{e}（檢查 Key、網絡同供應商餘額）"}
+
+_SRT_TIME = re.compile(r"^\d{2}:\d{2}:\d{2}[,.]\d{3}\s*-->")
+
+def parse_srt(text: str) -> list[dict]:
+    """解析 SRT 成 cues：[{index, timing, text}]，保留原時間軸。"""
+    cues, block = [], []
+    def flush():
+        if not block:
+            return
+        lines = [x.rstrip("\n") for x in block]
+        timing_at = next((i for i, x in enumerate(lines) if _SRT_TIME.match(x)), None)
+        if timing_at is None:
+            return
+        cues.append({"index": lines[0].strip() if timing_at else str(len(cues) + 1),
+                     "timing": lines[timing_at].strip(),
+                     "text": "\n".join(lines[timing_at + 1:]).strip()})
+    for line in (text or "").replace("\r\n", "\n").split("\n"):
+        if line.strip() == "":
+            flush(); block = []
+        else:
+            block.append(line)
+    flush()
+    return cues
+
+def render_srt(cues: list[dict]) -> str:
+    return "\n\n".join(f"{i}\n{c['timing']}\n{c['text']}"
+                       for i, c in enumerate(cues, 1)) + ("\n" if cues else "")
+
+def translate_srt_text(text: str, target_lang: str = "en", slot: int | None = None,
+                       transport=None, path: Path | None = None,
+                       batch_size: int = 20) -> dict:
+    """翻譯 SRT：只譯文字行，時間軸原封不動。無 Key 誠實降級回原文。
+    transport(messages)->str 可注入 mock，測試唔真連外部 API。"""
+    cues = parse_srt(text)
+    if not cues:
+        return {"ok": False, "degraded": False, "text": text, "cues": 0,
+                "message": "呢個檔案解析唔到字幕段落，請確認係 SRT 格式。"}
+    entry = _ai_entry(slot, path)
+    if transport is None and not entry:
+        return {"ok": False, "degraded": True, "text": render_srt(cues),
+                "cues": len(cues), "message": tr("ai_no_key")}
+    send = transport or _openai_compatible_transport(entry)
+    target = AI_LANG_NAMES.get(target_lang, target_lang)
+    out_cues = []
+    try:
+        for start in range(0, len(cues), batch_size):
+            batch = cues[start:start + batch_size]
+            numbered = "\n".join(f"{i+1}. {c['text'].replace(chr(10), ' ')}"
+                                 for i, c in enumerate(batch))
+            reply = send([
+                {"role": "system", "content":
+                 f"你係字幕翻譯員。將每行譯做{target}，保持編號同行數，"
+                 "只回傳編號加譯文，唔好加解釋。"},
+                {"role": "user", "content": numbered}])
+            got = {}
+            for line in str(reply).splitlines():
+                m = re.match(r"\s*(\d+)[.、)]\s*(.*)", line)
+                if m:
+                    got[int(m.group(1))] = m.group(2).strip()
+            if len(got) != len(batch):
+                return {"ok": False, "degraded": True, "text": render_srt(cues),
+                        "cues": len(cues),
+                        "message": "AI 回傳行數唔吻合，為免字幕錯位，已保留原文，"
+                                   "請再試或換模型。"}
+            for i, c in enumerate(batch, 1):
+                out_cues.append({**c, "text": got[i] or c["text"]})
+    except Exception as e:
+        return {"ok": False, "degraded": True, "text": render_srt(cues),
+                "cues": len(cues),
+                "message": f"翻譯失敗（{e}），已保留原文；檢查 Key、網絡同餘額再試。"}
+    return {"ok": True, "degraded": False, "text": render_srt(out_cues),
+            "cues": len(out_cues),
+            "message": f"已翻譯 {len(out_cues)} 段字幕做{target}。"}
+
+def translate_srt_file(in_path: Path, out_path: Path, target_lang: str = "en",
+                       slot: int | None = None, transport=None,
+                       path: Path | None = None) -> dict:
+    result = translate_srt_text(Path(in_path).read_text(encoding="utf-8-sig"),
+                                target_lang, slot, transport, path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(result["text"], encoding="utf-8")
+    return {**result, "output": str(out_path)}
+
+# ---------------------------------------------------------------- 光碟收藏目錄
+COLLECTION_FILE = CONFIG_DIR / "collection.json"
+
+def load_collection(path: Path | None = None) -> list[dict]:
+    try:
+        data = json.loads((path or COLLECTION_FILE).read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+def _write_collection(items: list[dict], path: Path | None = None) -> None:
+    target = path or COLLECTION_FILE
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_suffix(".tmp")
+    tmp.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(target)
+
+def add_to_collection(entry: dict, path: Path | None = None,
+                      limit: int = 1000) -> list[dict]:
+    """入收藏目錄：同輸出檔去重（更新唔重複），最新喺最前。"""
+    import datetime as _dt
+    items = load_collection(path)
+    output = str(entry.get("output") or "")
+    items = [x for x in items if not output or x.get("output") != output]
+    items.insert(0, {"time": _dt.datetime.now().isoformat(timespec="seconds"),
+                     "date": _dt.date.today().isoformat(),
+                     "title": entry.get("title") or "未命名",
+                     "cover": entry.get("cover") or "", "output": output,
+                     "preset": entry.get("preset") or "",
+                     "duration": float(entry.get("duration") or 0),
+                     "chapters": int(entry.get("chapters") or 0),
+                     "tags": list(entry.get("tags") or [])})
+    items = items[:limit]
+    _write_collection(items, path)
+    return items
+
+def set_collection_tags(output: str, tags: list[str],
+                        path: Path | None = None) -> bool:
+    items = load_collection(path)
+    for x in items:
+        if x.get("output") == output:
+            x["tags"] = [t.strip() for t in tags if t.strip()]
+            _write_collection(items, path)
+            return True
+    return False
+
+def search_collection(query: str = "", path: Path | None = None) -> list[dict]:
+    q = (query or "").strip().lower()
+    items = load_collection(path)
+    if not q:
+        return items
+    return [x for x in items if q in (x.get("title") or "").lower()
+            or any(q in t.lower() for t in x.get("tags") or [])]
+
+def export_collection(out_path: Path, fmt: str = "md",
+                      path: Path | None = None) -> Path:
+    """匯出收藏清單（md/csv/json），方便家人傳閱或備份。"""
+    import csv as _csv, io as _io
+    items = load_collection(path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    if fmt == "json":
+        out_path.write_text(json.dumps(items, ensure_ascii=False, indent=2),
+                            encoding="utf-8")
+    elif fmt == "csv":
+        buf = _io.StringIO()
+        w = _csv.writer(buf)
+        w.writerow(["title", "date", "preset", "duration", "chapters", "tags", "output"])
+        for x in items:
+            w.writerow([x.get("title"), x.get("date"), x.get("preset"),
+                        x.get("duration"), x.get("chapters"),
+                        ",".join(x.get("tags") or []), x.get("output")])
+        out_path.write_text(buf.getvalue(), encoding="utf-8-sig")
+    else:
+        lines = ["# 我的光碟收藏", ""]
+        for x in items:
+            lines.append(f"- **{x.get('title')}**（{x.get('date')}，"
+                         f"{fmt_duration(float(x.get('duration') or 0))}，"
+                         f"{x.get('chapters')} 章）"
+                         + (f" 標籤：{', '.join(x['tags'])}" if x.get("tags") else "")
+                         + f"\n  檔案：{x.get('output')}")
+        if not items:
+            lines.append("（收藏目錄仲係空嘅）")
+        out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return out_path
+
+# ---------------------------------------------------------------- 章節選單匯出
+def chapter_menu_data(job: Job) -> list[dict]:
+    """章節選單資料：編號/標題/開始時間（無章節就成條片一項）。"""
+    if not job.chapters:
+        return [{"n": 1, "title": job.label, "start": 0.0,
+                 "start_text": fmt_duration(0)}]
+    out = []
+    for i, ch in enumerate(job.chapters, 1):
+        start = float(ch.get("start_time") or 0)
+        out.append({"n": i,
+                    "title": (ch.get("tags") or {}).get("title") or f"第{i:02d}章",
+                    "start": start, "start_text": fmt_duration(start)})
+    return out
+
+def export_chapter_menu(job: Job, out_path: Path, with_thumbnails: bool = True,
+                        lang: str = "zh-Hant") -> Path:
+    """匯出章節選單 HTML（大字、列印友善、縮圖內嵌），家人揀段睇。
+    縮圖抽唔到就只出文字，唔假裝有圖。"""
+    import base64 as _b64, html as _html
+    rows = []
+    for item in chapter_menu_data(job):
+        img = ""
+        if with_thumbnails and FFMPEG and job.inputs:
+            thumb = extract_thumbnail(
+                job, out_path.parent / f".chapter_{item['n']:02d}.jpg",
+                at=(job.start or 0.0) + item["start"] + 1.0)
+            if thumb and thumb.exists():
+                img = ("<img alt='' src='data:image/jpeg;base64,"
+                       + _b64.b64encode(thumb.read_bytes()).decode() + "'>")
+                thumb.unlink(missing_ok=True)
+        rows.append(f"<section>{img}<div><h2>{item['n']:02d}．"
+                    f"{_html.escape(item['title'])}</h2>"
+                    f"<p>{_html.escape(item['start_text'])}</p></div></section>")
+    title = _html.escape(job.label)
+    doc = f"""<!DOCTYPE html>
+<html lang="{lang}"><head><meta charset="utf-8">
+<title>{title} — 章節選單</title>
+<style>body{{font-family:sans-serif;margin:32px;color:#111}}
+h1{{font-size:32px}}section{{display:flex;gap:20px;align-items:center;
+padding:16px 0;border-bottom:1px solid #ddd}}img{{width:240px;border-radius:10px}}
+h2{{font-size:24px;margin:0 0 6px}}p{{font-size:20px;color:#555;margin:0}}
+@media print{{body{{margin:16px}}section{{break-inside:avoid}}}}</style></head>
+<body><h1>{title}</h1><p>章節選單：揀一段，喺播放器跳去嗰個時間睇。</p>
+{''.join(rows)}
+<footer><p>由 DiscToVideo 匯出</p></footer></body></html>
+"""
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(doc, encoding="utf-8")
+    return out_path
+
 def run_gui() -> int:
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
@@ -2973,6 +3439,15 @@ def run_gui() -> int:
     reg(ttk.Button(trow, text=T("upload_guide"),
                    command=lambda: show_upload_guide()), "upload_guide").pack(
         side="left", padx=6)
+    trow2 = ttk.Frame(tools_box); trow2.pack(fill="x", padx=10, pady=(0, 8))
+    reg(ttk.Button(trow2, text=T("ai_translate"),
+                   command=lambda: show_ai_translate()), "ai_translate").pack(side="left")
+    reg(ttk.Button(trow2, text=T("collection"),
+                   command=lambda: show_collection()), "collection").pack(
+        side="left", padx=6)
+    reg(ttk.Button(trow2, text=T("chapter_menu"),
+                   command=lambda: export_chapter_menu_current()), "chapter_menu").pack(
+        side="left")
 
 
     # ---------------- 普通模式：大字大掣三步搞掂 ----------------
@@ -3055,6 +3530,9 @@ def run_gui() -> int:
     reg(ttk.Button(normal_frame, text=T("share_family"), style="Huge.TButton",
                    command=lambda: show_upload_guide(simple=True)),
         "share_family").pack(fill="x", pady=(10, 0))
+    reg(ttk.Button(normal_frame, text=T("collection"), style="Huge.TButton",
+                   command=lambda: show_collection()),
+        "collection").pack(fill="x", pady=(10, 0))
 
     def toggle_queue_pause():
         state["queue_paused"] = not state["queue_paused"]
@@ -3274,6 +3752,155 @@ def run_gui() -> int:
             "upload_copy").pack(side="left")
         reg(ttk.Button(brow, text=T("upload_open"), command=open_page),
             "upload_open").pack(side="left", padx=8)
+
+
+    def show_collection():
+        win = tk.Toplevel(root); win.title(T("collection")); win.geometry("760x560")
+        frm2 = ttk.Frame(win, padding=20); frm2.pack(fill="both", expand=True)
+        q_var = tk.StringVar()
+        srow2 = ttk.Frame(frm2); srow2.pack(fill="x", pady=(0, 10))
+        ttk.Label(srow2, text=T("collection_search"), font=("", 13)).pack(side="left")
+        ttk.Entry(srow2, textvariable=q_var, font=("", 13)).pack(
+            side="left", fill="x", expand=True, padx=8)
+        lb = tk.Listbox(frm2, font=("", 13), height=14)
+        lb.pack(fill="both", expand=True)
+        items = []
+        def refresh(*_a):
+            nonlocal items
+            items = search_collection(q_var.get())
+            lb.delete(0, "end")
+            if not items:
+                lb.insert("end", T("collection_empty"))
+            for x in items:
+                lb.insert("end", f"{x.get('date','')}  {x.get('title','')}  "
+                                 f"{fmt_duration(float(x.get('duration') or 0))}  "
+                                 + (", ".join(x.get("tags") or [])))
+        q_var.trace_add("write", refresh); refresh()
+        tag_var = tk.StringVar()
+        trow3 = ttk.Frame(frm2); trow3.pack(fill="x", pady=(10, 0))
+        ttk.Label(trow3, text=T("collection_tags")).pack(side="left")
+        ttk.Entry(trow3, textvariable=tag_var).pack(side="left", fill="x", expand=True, padx=8)
+        def chosen():
+            sel = lb.curselection()
+            return items[sel[0]] if sel and items else None
+        def save_tags():
+            x = chosen()
+            if x and set_collection_tags(x["output"], tag_var.get().split(",")):
+                refresh()
+        def open_item():
+            x = chosen()
+            if x and x.get("output"):
+                open_folder_path(Path(x["output"]).parent)
+        def export_list():
+            path = filedialog.asksaveasfilename(
+                defaultextension=".md", initialfile="我的光碟收藏.md",
+                filetypes=[("Markdown", "*.md"), ("CSV", "*.csv"), ("JSON", "*.json")])
+            if path:
+                fmt = Path(path).suffix.lstrip(".").lower() or "md"
+                export_collection(Path(path), fmt if fmt in ("md", "csv", "json") else "md")
+                status_var.set(path)
+        brow = ttk.Frame(frm2); brow.pack(fill="x", pady=(12, 0))
+        ttk.Button(brow, text=T("open_out"), command=open_item).pack(side="left")
+        ttk.Button(brow, text="儲存標籤", command=save_tags).pack(side="left", padx=6)
+        ttk.Button(brow, text=T("collection_export"), command=export_list).pack(side="left")
+
+    def export_chapter_menu_current():
+        jobs = state["jobs"]
+        if not jobs:
+            status_var.set(T("preview_none")); return
+        job = max(jobs, key=lambda j: j.duration)
+        path = filedialog.asksaveasfilename(
+            defaultextension=".html", initialfile=f"{sanitize(job.label)}_章節選單.html",
+            filetypes=[("HTML", "*.html")])
+        if not path:
+            return
+        def work():
+            out = export_chapter_menu(job, Path(path), lang=lang)
+            root.after(0, lambda: status_var.set(str(out)))
+        threading.Thread(target=work, daemon=True).start()
+
+    def show_ai_translate():
+        import webbrowser
+        win = tk.Toplevel(root); win.title(T("ai_translate")); win.geometry("780x720")
+        frm2 = ttk.Frame(win, padding=20); frm2.pack(fill="both", expand=True)
+        ttk.Label(frm2, text=T("ai_hint"), wraplength=700).pack(anchor="w", pady=(0, 10))
+        rec = recommend_ai_providers()
+        ttk.Label(frm2, text="推薦次序：" + " → ".join(
+            AI_PROVIDERS[k]["name"] for k in rec), wraplength=700,
+            foreground="#0e7490").pack(anchor="w", pady=(0, 10))
+        slot_var = tk.StringVar(value="1")
+        prov_var = tk.StringVar(value=rec[0])
+        key_var = tk.StringVar(); base_var = tk.StringVar(); model_var = tk.StringVar()
+        status2 = tk.StringVar(value="")
+        def slot_text():
+            st = ai_slot_status()
+            return "；".join(f"槽位{i}：{v['provider'] or '未設定'}"
+                             f"{('（'+v['key_masked']+'）') if v['key_masked'] else ''}"
+                             for i, v in st.items())
+        status2.set(slot_text())
+        for label_key, var, values in (
+                ("ai_slot", slot_var, ["1", "2", "3"]),
+                ("ai_provider", prov_var, list(AI_PROVIDERS))):
+            r = ttk.Frame(frm2); r.pack(fill="x", pady=3)
+            ttk.Label(r, text=T(label_key), width=16).pack(side="left")
+            ttk.Combobox(r, textvariable=var, state="readonly", width=24,
+                         values=values).pack(side="left")
+        for label_key, var, show in (("ai_key", key_var, "•"),
+                                     (None, base_var, ""), (None, model_var, "")):
+            r = ttk.Frame(frm2); r.pack(fill="x", pady=3)
+            ttk.Label(r, text=T(label_key) if label_key else
+                      ("Base URL（自訂先填）" if var is base_var else "模型（留空用預設）"),
+                      width=22).pack(side="left")
+            ttk.Entry(r, textvariable=var, show=show).pack(
+                side="left", fill="x", expand=True)
+        txt = tk.Text(frm2, wrap="word", font=("", 12), height=12)
+        txt.pack(fill="both", expand=True, pady=(10, 0))
+        def render_steps(*_a):
+            txt.delete("1.0", "end")
+            txt.insert("1.0", "\n".join(ai_signup_steps(prov_var.get(), lang)))
+        prov_var.trace_add("write", render_steps); render_steps()
+        def save_key():
+            try:
+                save_ai_slot(int(slot_var.get()), prov_var.get(), key_var.get(),
+                             base_var.get(), model_var.get())
+                key_var.set(""); status2.set(slot_text() + "（已儲存）")
+            except Exception as e:
+                messagebox.showerror(APP_NAME, str(e))
+        def delete_key():
+            delete_ai_slot(int(slot_var.get())); status2.set(slot_text())
+        def test_key():
+            def work():
+                r = ai_test_connection(int(slot_var.get()))
+                root.after(0, lambda: status2.set(r["message"]))
+            threading.Thread(target=work, daemon=True).start()
+        brow = ttk.Frame(frm2); brow.pack(fill="x", pady=(10, 0))
+        ttk.Button(brow, text=T("ai_save_key"), command=save_key).pack(side="left")
+        ttk.Button(brow, text=T("ai_delete_key"), command=delete_key).pack(side="left", padx=6)
+        ttk.Button(brow, text=T("ai_test"), command=test_key).pack(side="left")
+        ttk.Button(brow, text=T("ai_signup"), command=lambda: webbrowser.open(
+            AI_PROVIDERS[prov_var.get()]["signup_url"]) if
+            AI_PROVIDERS[prov_var.get()]["signup_url"] else None).pack(side="left", padx=6)
+        trow4 = ttk.Frame(frm2); trow4.pack(fill="x", pady=(14, 0))
+        ttk.Label(trow4, text=T("ai_target")).pack(side="left")
+        target_var = tk.StringVar(value="en")
+        ttk.Combobox(trow4, textvariable=target_var, state="readonly", width=14,
+                     values=list(AI_LANG_NAMES)).pack(side="left", padx=6)
+        def pick_srt():
+            src = filedialog.askopenfilename(filetypes=[("SRT", "*.srt")])
+            if not src:
+                return
+            dest = filedialog.asksaveasfilename(
+                defaultextension=".srt",
+                initialfile=Path(src).stem + f"_{target_var.get()}.srt")
+            if not dest:
+                return
+            def work():
+                r = translate_srt_file(Path(src), Path(dest), target_var.get(),
+                                       int(slot_var.get()))
+                root.after(0, lambda: status2.set(r["message"]))
+            threading.Thread(target=work, daemon=True).start()
+        ttk.Button(trow4, text=T("ai_pick_srt"), command=pick_srt).pack(side="left")
+        ttk.Label(frm2, textvariable=status2, wraplength=700).pack(anchor="w", pady=(10, 0))
 
     def show_history():
         win = tk.Toplevel(root); win.title(T("history")); win.geometry("680x420")
@@ -3740,6 +4367,11 @@ def run_gui() -> int:
     root.bind_all(SHORTCUTS["mode_normal"], lambda _e: set_mode("normal"))
     root.bind_all(SHORTCUTS["mode_advanced"], lambda _e: set_mode("advanced"))
     root.bind_all(SHORTCUTS["open_source"], lambda _e: pick(lambda: filedialog.askdirectory()))
+    _open = os.environ.get("DISC2VIDEO_OPEN", "")
+    if _open == "collection":
+        root.after(600, show_collection)
+    elif _open == "ai_translate":
+        set_mode("advanced"); root.after(600, show_ai_translate)
     root.mainloop()
     return 0
 
@@ -3842,6 +4474,26 @@ def main() -> int:
     ap.add_argument("--batch-rename", default="", metavar="範本",
                     help="批次改名來源檔案：{n} {n:03d} {name}")
     ap.add_argument("--no-verify", action="store_true", help="關閉完成後自動驗證（預設開）")
+    ap.add_argument("--ai-guide", action="store_true",
+                    help="字幕翻譯 AI 引導：推薦供應商同申請步驟（進階）")
+    ap.add_argument("--ai-budget", choices=["free", "low", "quality"], default="low")
+    ap.add_argument("--ai-privacy", choices=["normal", "high"], default="normal")
+    ap.add_argument("--ai-slots", action="store_true", help="列出 AI Key 槽位（遮罩）")
+    ap.add_argument("--ai-slot", type=int, default=1, help="AI Key 槽位 1-3")
+    ap.add_argument("--ai-provider", default="", help="儲存 Key 用嘅供應商")
+    ap.add_argument("--ai-save-key-env", action="store_true",
+                    help="由環境變數 DISC2VIDEO_AI_KEY 儲存 Key（唔好用指令參數傳 Key）")
+    ap.add_argument("--ai-delete-key", action="store_true", help="刪除指定槽位 Key")
+    ap.add_argument("--ai-test", action="store_true", help="測試 AI 連線（自帶 Key）")
+    ap.add_argument("--translate-srt", default="", metavar="SRT檔",
+                    help="用自帶 AI Key 翻譯 SRT（無 Key 匯出原文）")
+    ap.add_argument("--translate-to", choices=list(AI_LANG_NAMES), default="en")
+    ap.add_argument("--collection", action="store_true", help="列出光碟收藏目錄")
+    ap.add_argument("--collection-search", default="", metavar="關鍵字")
+    ap.add_argument("--collection-export", default="", metavar="檔案",
+                    help="匯出收藏清單（.md/.csv/.json）")
+    ap.add_argument("--chapter-menu", action="store_true",
+                    help="匯出章節選單 HTML 去輸出資料夾")
     ap.add_argument("--version", action="version", version=f"{APP_NAME} {VERSION}")
     args = ap.parse_args()
     if getattr(args, "check_i18n", False):
@@ -3900,6 +4552,54 @@ def main() -> int:
             args.preset, _ = apply_custom_preset(args.custom_preset)
         except Exception as e:
             print(str(e), file=sys.stderr); return 2
+    if args.ai_guide:
+        rec = recommend_ai_providers(budget=args.ai_budget, privacy=args.ai_privacy)
+        print(tr("ai_hint", args.lang))
+        for k in rec:
+            info = AI_PROVIDERS[k]
+            print(f"\n【{info['name']}】{info['best_for']}｜{info['cost']}｜{info['privacy']}")
+            print("\n".join(ai_signup_steps(k, args.lang)))
+        return 0
+    if args.ai_save_key_env:
+        key = os.environ.get("DISC2VIDEO_AI_KEY", "")
+        provider = args.ai_provider or guess_ai_provider(key) or "openai"
+        try:
+            st = save_ai_slot(args.ai_slot, provider, key)
+        except Exception as e:
+            print(str(e), file=sys.stderr); return 2
+        print(f"已儲存槽位 {st['slot']}：{st['provider']} {st['key_masked']}（只存本機）")
+        return 0
+    if args.ai_delete_key:
+        print("已刪除。" if delete_ai_slot(args.ai_slot) else "該槽位冇 Key。")
+        return 0
+    if args.ai_slots:
+        for v in ai_slot_status().values():
+            print(f"槽位{v['slot']}：{v['provider'] or '未設定'} {v['key_masked']} {v['model']}")
+        return 0
+    if args.ai_test:
+        r = ai_test_connection(args.ai_slot)
+        print(r["message"]); return 0 if r["ok"] else 1
+    if args.translate_srt:
+        src = Path(args.translate_srt)
+        out_dir = Path(args.output).expanduser() if args.output else src.parent
+        dest = out_dir / f"{src.stem}_{args.translate_to}.srt"
+        r = translate_srt_file(src, dest, args.translate_to, args.ai_slot)
+        print(r["message"]); print(dest)
+        return 0 if r["ok"] else 1
+    if args.collection_export:
+        fmt = Path(args.collection_export).suffix.lstrip(".").lower() or "md"
+        print(export_collection(Path(args.collection_export),
+                                fmt if fmt in ("md", "csv", "json") else "md"))
+        return 0
+    if args.collection or args.collection_search:
+        items = search_collection(args.collection_search)
+        if not items:
+            print(tr("collection_empty", args.lang))
+        for x in items:
+            print(f"{x.get('date','')}  {x.get('title','')}  "
+                  f"{fmt_duration(float(x.get('duration') or 0))}  "
+                  f"{', '.join(x.get('tags') or [])}  {x.get('output','')}")
+        return 0
     return run_cli(args) if (args.source or args.resume) else run_gui()
 
 if __name__ == "__main__":

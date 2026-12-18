@@ -19,3 +19,15 @@
 - Subtitles missing? DVD image subtitles are burned into MP4; choose MKV
   for switchable subtitles.
 - Bottom buttons hidden with large fonts? The window scrolls — scroll down.
+
+## What's new in v2.6
+- **Subtitle translation guide (Advanced, optional)**: provider recommendations
+  by budget/privacy, step-by-step sign-up, up to 3 key slots stored locally
+  only, connection test, and SRT translation (Traditional/Simplified/English)
+  with your own key. Usage is billed to your provider account; without a key
+  the original subtitles are exported unchanged. Ollama offers free local
+  translation for maximum privacy.
+- **My collection**: finished conversions are catalogued automatically;
+  browse, search, tag and export the list from a big card in Normal mode.
+- **Chapter menu**: export chapters with thumbnails as one print-friendly
+  page so family members can pick a part to watch.
