@@ -130,7 +130,24 @@ def verify() -> None:
         raise SystemExit("Bundled FFmpeg is missing required encoders; not packaging.")
 
 
+def ensure_ocr_package() -> None:
+    """Bundled subtitle OCR: install RapidOCR into the BUILD environment so
+    PyInstaller packs it (with its Chinese/English models) into the App.
+    End users then need no Tesseract. Done here so every build route —
+    local scripts and CI alike — gets it without extra steps."""
+    try:
+        import rapidocr_onnxruntime  # noqa: F401
+        print("RapidOCR already present for bundling")
+        return
+    except ImportError:
+        pass
+    print("Installing RapidOCR for bundling (subtitle OCR, no Tesseract needed)…")
+    subprocess.run([sys.executable, "-m", "pip", "install", "--quiet",
+                    "rapidocr-onnxruntime", "pillow"], check=True)
+
+
 def main() -> None:
+    ensure_ocr_package()
     OUT.mkdir(parents=True, exist_ok=True)
     tmp = HERE / ".codec-downloads"
     tmp.mkdir(exist_ok=True)

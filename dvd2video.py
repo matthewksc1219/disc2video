@@ -1547,7 +1547,47 @@ def build_srt(entries: list[tuple[float, float, str]]) -> str:
                        for i, (a, b, text) in enumerate(merged, 1)) + ("\n" if merged else "")
 
 
+_RAPID_OCR = None
+
+
+def rapid_ocr_engine():
+    """Bundled OCR engine (RapidOCR + ONNX models, Chinese + English).
+
+    Packaged Apps include it, so subtitle OCR needs NO Tesseract install.
+    Returns None in a bare source checkout without the package, where the
+    Tesseract fallback below is used instead.
+    """
+    global _RAPID_OCR
+    if _RAPID_OCR is None:
+        try:
+            from rapidocr_onnxruntime import RapidOCR
+            _RAPID_OCR = RapidOCR()
+        except Exception:
+            _RAPID_OCR = False
+    return _RAPID_OCR or None
+
+
+def ocr_image_text(frame: Path, lang: str) -> str:
+    engine = rapid_ocr_engine()
+    if engine is not None:
+        result, _ = engine(str(frame))
+        if not result:
+            return ""
+        # reading order: top-to-bottom, then left-to-right
+        lines = sorted(result, key=lambda r: (min(pt[1] for pt in r[0]),
+                                              min(pt[0] for pt in r[0])))
+        return " ".join(text.strip() for _, text, conf in lines if conf > 0.5).strip()
+    tess = find_tool("tesseract")
+    if tess:
+        out = _run_capture([tess, str(frame), "stdout", "-l", lang, "--psm", "6"],
+                           timeout=120)
+        return out.stdout.strip()
+    return ""
+
+
 def setup_ocr(log=lambda m: print(m)) -> bool:
+    if rapid_ocr_engine() is not None:
+        return True  # bundled in the packaged App — install nothing
     if find_tool("tesseract"):
         return True
     system = platform.system()
@@ -1573,8 +1613,9 @@ def ocr_subtitle_to_srt(opts: ConvertOptions, title: TitleInfo, log=lambda m: pr
     if not opts.subtitle_numbers:
         raise ValueError("Choose a subtitle track to OCR.")
     if not setup_ocr(log):
-        raise RuntimeError("Tesseract OCR is not installed and could not be auto-installed. "
-                           "Install it, or use burned-in subtitles instead.")
+        raise RuntimeError("OCR engine unavailable (bundled RapidOCR missing and "
+                           "Tesseract could not be auto-installed). "
+                           "Use burned-in subtitles instead.")
     ffmpeg, ffprobe = find_tool("ffmpeg"), find_tool("ffprobe")
     if not ffmpeg or not ffprobe:
         raise RuntimeError("OCR needs FFmpeg. Press the one-click codec install button.")
@@ -1630,9 +1671,7 @@ def ocr_subtitle_to_srt(opts: ConvertOptions, title: TitleInfo, log=lambda m: pr
         if cancel is not None and cancel.is_set():
             raise InterruptedError("Cancelled by user")
         start, dur = times[i] if i < len(times) else (i * 3.0, 3.0)
-        out = _run_capture([find_tool("tesseract"), str(frame), "stdout",
-                            "-l", opts.ocr_lang, "--psm", "6"], timeout=120)
-        text = out.stdout.strip()
+        text = ocr_image_text(frame, opts.ocr_lang)
         if text:
             entries.append((start, start + (dur or 3.0), text))
     srt_text = build_srt(entries)
@@ -2459,6 +2498,9 @@ def main(argv: list[str] | None = None) -> int:
             f"{k}={'✓' if v else '✗'}" for k, v in report["decoders"].items()))
         print("dvdvideo demuxer:", "✓" if report["dvdvideo"] else "✗ (HandBrake route still works)")
         print("All codecs ready:", "✓" if report["ok"] else "✗ — run: dvd2video setup")
+        print("Subtitle OCR:", "✓ bundled (RapidOCR, install nothing)"
+              if rapid_ocr_engine() is not None
+              else ("✓ Tesseract" if find_tool("tesseract") else "✗ unavailable"))
         return 0 if report["ok"] else 1
     if args.command == "setup":
         report = setup_codecs()

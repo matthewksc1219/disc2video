@@ -123,5 +123,5 @@ HandBrake、唔使搵 codec。代價係 App 體積約 150 MB。
 打包流程（`packaging/fetch_codecs.py`）會喺打包時自動下載官方便攜版
 編碼器並驗證齊全，先至封入 App；GitHub Actions 流程同樣自動做，
 一次過出 Mac（Apple Silicon＋Intel）、Windows、Linux 四版。
-唯一唔包埋嘅係字幕 OCR 用嘅 Tesseract（可選功能，唔裝就自動改用
-燒錄字幕，唔影響轉檔）。
+字幕 OCR 亦已包埋（RapidOCR 中英模型），唔使裝 Tesseract；
+OCR 失敗時仍會自動改用燒錄字幕，唔影響轉檔。
