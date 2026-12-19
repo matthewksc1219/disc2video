@@ -2,6 +2,7 @@ name: Build Disc2Video apps (no Python needed for users)
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     tags: ["v*"]
 permissions:
   contents: read
@@ -18,7 +19,7 @@ jobs:
             path: dist/Disc2Video-mac.zip
           - os: windows-latest  # .exe
             artifact: Disc2Video-windows
-            path: dist/Disc2Video.exe
+            path: dist/Disc2Video
           - os: ubuntu-latest   # Linux binary
             artifact: Disc2Video-linux
             path: dist/Disc2Video
@@ -29,7 +30,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install PyInstaller
-        run: pip install pyinstaller pillow
+        run: pip install pyinstaller pillow rapidocr-onnxruntime
       - name: Generate app icon
         run: python packaging/make_icons.py
       - name: Bundle all codecs (users install nothing)
