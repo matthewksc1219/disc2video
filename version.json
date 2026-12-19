@@ -1,10 +1,10 @@
 {
-  "version": "2.9.0",
+  "version": "2.9.1",
   "released": "2026-12-19",
   "url": "https://github.com/matthewksc1219/disc2video",
   "notes": {
-    "zh-Hant": "碟轉影 DiscToVideo v2.9.0：加入溫和新版本提示（每日最多檢查一次、可稍後提醒或跳過此版、唔強制更新、唔傳用戶資料）。",
-    "zh-Hans": "碟轉影 DiscToVideo v2.9.0：加入温和新版本提示（每日最多检查一次、可稍后提醒或跳过此版、不强制更新、不传用户资料）。",
-    "en": "碟轉影 DiscToVideo v2.9.0: gentle update notification (checks at most once a day, snooze or skip a version, never forced, no user data sent)."
+    "zh-Hant": "碟轉影 DiscToVideo v2.9.1：冇廣告版，移除廣告示範位同付費去廣告開關，任何人都可以用。",
+    "zh-Hans": "碟转影 DiscToVideo v2.9.1：无广告版，移除广告示范位和付费去广告开关，任何人都可以用。",
+    "en": "DiscToVideo v2.9.1: ad-free edition; ad demo slot and paid no-ads toggle removed, open to everyone."
   }
 }

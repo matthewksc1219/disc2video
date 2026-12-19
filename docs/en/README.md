@@ -1,5 +1,7 @@
 # DiscToVideo — Disc to Video File, One Click
 
+Ad-free edition, free for everyone to use.
+
 Convert video discs to video files. **No codec knowledge needed**: pick a
 source, pick a use, press Convert. Codecs, audio, subtitles, deinterlacing
 and aspect ratio are handled automatically.

@@ -46,7 +46,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 APP_NAME = "碟轉影 DiscToVideo 影片光碟轉檔"
-VERSION = "2.9.0"
+VERSION = "2.9.1"
 
 # ---- 溫和新版本提示（update_check.py；失敗靜默、唔阻啟動/主要功能）----
 try:
@@ -226,10 +226,6 @@ STRINGS = {
  "font_extra": {"zh-Hant": "特大字", "zh-Hans": "特大字", "en": "Extra large"},
  "high_contrast": {"zh-Hant": "高對比", "zh-Hans": "高对比", "en": "High contrast"},
  "reduce_motion": {"zh-Hant": "減少動畫", "zh-Hans": "减少动画", "en": "Reduce motion"},
- "ad_demo": {"zh-Hant": "廣告示範位（未接真廣告）", "zh-Hans": "广告示范位（未接真广告）", "en": "Ad demo slot (no real ads)"},
- "ad_close": {"zh-Hant": "關閉廣告位", "zh-Hans": "关闭广告位", "en": "Hide ad slot"},
- "church_mode": {"zh-Hant": "教會模式（永不賣廣告）", "zh-Hans": "教会模式（永不卖广告）", "en": "Church mode (never ads)"},
- "paid_no_ads": {"zh-Hant": "付費版去廣告（示範開關）", "zh-Hans": "付费版去广告（示范开关）", "en": "Paid no-ads (demo toggle)"},
  "shortcuts": {"zh-Hant": "快捷鍵：Ctrl+Enter 開始、Esc 取消、Ctrl+M 切換模式、Ctrl+O 揀來源",
                "zh-Hans": "快捷键：Ctrl+Enter 开始、Esc 取消、Ctrl+M 切换模式、Ctrl+O 选来源",
                "en": "Shortcuts: Ctrl+Enter start, Esc cancel, Ctrl+M switch mode, Ctrl+O choose source"},
@@ -480,19 +476,6 @@ def save_config(data: dict) -> None:
                                encoding="utf-8")
     except Exception:
         pass
-
-def ad_slot_visible(cfg: dict | None = None) -> bool:
-    """免費版廣告示範位可見性。教會模式永不賣廣告；付費去廣告、
-    用戶關閉、長者特大字/高對比/減少動畫（專注/SEN 友善）自動隱藏。
-    只係示範位架構：唔載入任何廣告、唔填發布商編號、唔追蹤。"""
-    cfg = cfg or {}
-    if cfg.get("church_mode") or cfg.get("paid_no_ads") or cfg.get("ad_closed"):
-        return False
-    if cfg.get("high_contrast") or cfg.get("reduce_motion"):
-        return False
-    if normalize_font_scale(cfg.get("font_scale"), cfg.get("mode")) == "extra":
-        return False
-    return True
 
 FFMPEG = find_tool("ffmpeg") or (
     str(CONFIG_DIR / "tools" / ("ffmpeg.exe" if platform.system() == "Windows" else "ffmpeg"))
@@ -3758,9 +3741,6 @@ def run_gui() -> int:
     font_var = tk.StringVar(value=normalize_font_scale(cfg.get("font_scale"), cfg.get("mode")))
     contrast_var = tk.BooleanVar(value=cfg.get("high_contrast", False))
     motion_var = tk.BooleanVar(value=cfg.get("reduce_motion", False))
-    church_var = tk.BooleanVar(value=cfg.get("church_mode", False))
-    paid_var = tk.BooleanVar(value=cfg.get("paid_no_ads", False))
-    ad_closed_var = tk.BooleanVar(value=cfg.get("ad_closed", False))
     estimator = ProgressEstimator()
 
     # 主區可捲動：大字/特大字都唔會遮住底部按鈕（截圖檢查發現）
@@ -3802,16 +3782,6 @@ def run_gui() -> int:
                         command=lambda: apply_a11y()), "high_contrast").pack(side="left", padx=8)
     reg(ttk.Checkbutton(a11y_row, text=T("reduce_motion"), variable=motion_var,
                         command=lambda: apply_a11y()), "reduce_motion").pack(side="left")
-    reg(ttk.Checkbutton(a11y_row, text=T("church_mode"), variable=church_var,
-                        command=lambda: apply_a11y()), "church_mode").pack(side="left", padx=8)
-    reg(ttk.Checkbutton(a11y_row, text=T("paid_no_ads"), variable=paid_var,
-                        command=lambda: apply_a11y()), "paid_no_ads").pack(side="left")
-    ad_frame = ttk.Frame(frm)
-    reg(ttk.Label(ad_frame, text=T("ad_demo")), "ad_demo").pack(side="left", padx=8, pady=6)
-    def _close_ad():
-        ad_closed_var.set(True); apply_a11y()
-    reg(ttk.Button(ad_frame, text=T("ad_close"), command=_close_ad),
-        "ad_close").pack(side="right", padx=8, pady=4)
     reg(ttk.Label(frm, text=T("shortcuts"), wraplength=LAYOUT["wrap"]), "shortcuts").pack(anchor="w", pady=(0, 6))
     normal_frame = ttk.Frame(frm)
     adv_frame = ttk.Frame(frm)
@@ -4093,14 +4063,8 @@ def run_gui() -> int:
         cfg2 = load_config()
         cfg2.update({"font_scale": font_var.get(),
                      "high_contrast": contrast_var.get(),
-                     "reduce_motion": motion_var.get(),
-                     "church_mode": church_var.get(),
-                     "paid_no_ads": paid_var.get(),
-                     "ad_closed": ad_closed_var.get()})
+                     "reduce_motion": motion_var.get()})
         save_config(cfg2)
-        ad_frame.pack_forget()
-        if ad_slot_visible(cfg2):
-            ad_frame.pack(fill="x", pady=(10, 0))
     font_box.bind("<<ComboboxSelected>>", lambda _e: apply_a11y())
 
     def set_mode(mode):
