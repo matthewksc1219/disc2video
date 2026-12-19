@@ -163,3 +163,7 @@ pyinstaller --onefile --windowed --name DiscToVideo disc_to_video.py
   就睇到晒，可搜尋、加標籤、匯出清單畀家人。
 - **章節選單**：進階模式匯出章節清單連縮圖做一頁（可列印），
   家人揀邊段睇就跳去嗰個時間。
+
+## 授權
+
+MIT License 開源，冇廣告版、免費、任何人都可以用。見 [LICENSE](LICENSE)。
