@@ -465,10 +465,11 @@ FFMPEG_DOWNLOADS = {
     # (系統, 架構) -> [(網址, 壓縮格式)]；來源為 ffmpeg.org 連結嘅社群建置
     ("Windows", "AMD64"): [("https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip", "zip")],
     ("Windows", "x86_64"): [("https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip", "zip")],
-    ("Darwin", "arm64"): [("https://evermeet.cx/ffmpeg/getrelease/zip", "zip"),
-                          ("https://evermeet.cx/ffprobe/getrelease/zip", "zip")],
-    ("Darwin", "x86_64"): [("https://evermeet.cx/ffmpeg/getrelease/zip", "zip"),
-                           ("https://evermeet.cx/ffprobe/getrelease/zip", "zip")],
+    # evermeet.cx 已回 HTTP 410 Gone，改用 Martin Riedl 靜態建置（同打包腳本一致）
+    ("Darwin", "arm64"): [("https://ffmpeg.martin-riedl.de/download/macos/arm64/1789931890_9.0.2/ffmpeg.zip", "zip"),
+                          ("https://ffmpeg.martin-riedl.de/download/macos/arm64/1789931890_9.0.2/ffprobe.zip", "zip")],
+    ("Darwin", "x86_64"): [("https://ffmpeg.martin-riedl.de/download/macos/amd64/1789931006_9.0.2/ffmpeg.zip", "zip"),
+                           ("https://ffmpeg.martin-riedl.de/download/macos/amd64/1789931006_9.0.2/ffprobe.zip", "zip")],
     ("Linux", "x86_64"): [("https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz", "tar.xz")],
     ("Linux", "aarch64"): [("https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-arm64-static.tar.xz", "tar.xz")],
 }
