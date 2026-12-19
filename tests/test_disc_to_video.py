@@ -767,4 +767,16 @@ check("v2.8 字串三語", all(all(d.STRINGS[k].get(l) for l in d.LANGS) for k i
        "ai_local_no_key", "ai_degraded_original")), f"{len(d.STRINGS)} 字串")
 
 
+# 49) v2.9 廣告示範位/教會模式/付費去廣告
+check("免費版廣告示範位可見", d.ad_slot_visible({}) is True)
+check("教會模式永不賣廣告", d.ad_slot_visible({"church_mode": True}) is False)
+check("付費版去廣告", d.ad_slot_visible({"paid_no_ads": True}) is False)
+check("用戶關閉廣告位", d.ad_slot_visible({"ad_closed": True}) is False)
+check("高對比自動隱藏廣告", d.ad_slot_visible({"high_contrast": True}) is False)
+check("減少動畫自動隱藏廣告", d.ad_slot_visible({"reduce_motion": True}) is False)
+check("特大字自動隱藏廣告", d.ad_slot_visible({"font_scale": "extra"}) is False)
+check("v2.9 字串三語", all(all(d.STRINGS[k].get(l) for l in d.LANGS) for k in
+      ("ad_demo", "ad_close", "church_mode", "paid_no_ads")), f"{len(d.STRINGS)} 字串")
+check("版本 2.9.0", d.VERSION == "2.9.0")
+
 print(f"\n全部 {len(PASS)} 項測試通過 ✓  素材喺 {TMP}")

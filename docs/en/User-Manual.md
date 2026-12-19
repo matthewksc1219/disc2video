@@ -48,3 +48,7 @@
 - **Quality report**: after converting, press "✅ Quality report" for a
   one-page summary (smoothness/fps, audio-video sync, tracks, file size,
   decode verification), exportable as HTML/Markdown/JSON.
+
+## v2.9.0
+- Free version shows a labelled ad demo slot (no real ads); it can be hidden. Paid no-ads is a demo toggle.
+- Church mode never shows ads; extra-large text, high contrast and reduce-motion hide the slot automatically.
