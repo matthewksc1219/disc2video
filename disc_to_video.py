@@ -45,7 +45,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-APP_NAME = "DiscToVideo 影片光碟轉檔"
+APP_NAME = "碟轉影 DiscToVideo 影片光碟轉檔"
 VERSION = "2.8.0"
 
 VIDEO_EXTS = {".vob", ".mpg", ".mpeg", ".dat", ".m2ts", ".mts", ".ts",
