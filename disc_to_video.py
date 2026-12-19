@@ -48,6 +48,29 @@ from pathlib import Path
 APP_NAME = "碟轉影 DiscToVideo 影片光碟轉檔"
 VERSION = "2.9.0"
 
+# ---- 溫和新版本提示（update_check.py；失敗靜默、唔阻啟動/主要功能）----
+try:
+    import update_check as _uc
+except Exception:  # 單檔運行搵唔到模組時靜默停用提示
+    _uc = None
+def _update_state_path():
+    return Path.home() / ".disc2video" / "update_check.json"
+def _check_update_cli(lang="zh-Hant"):
+    if _uc is None:
+        print("暫時未能檢查新版本，唔影響使用。"); return 0
+    return _uc.cli_check(VERSION, lang, _update_state_path())
+def _schedule_update_gui(root, lang_getter):
+    if _uc is not None:
+        try: _uc.schedule_gui_check(root, VERSION, lang_getter, _update_state_path())
+        except Exception: pass
+def _cli_update_notice_start():
+    try: return _uc.start_cli_notice(VERSION, _update_state_path()) if _uc else None
+    except Exception: return None
+def _cli_update_notice_finish(q, lang="zh-Hant"):
+    if q is not None and _uc is not None:
+        try: _uc.print_cli_notice_if_ready(q, lang)
+        except Exception: pass
+
 VIDEO_EXTS = {".vob", ".mpg", ".mpeg", ".dat", ".m2ts", ".mts", ".ts",
               ".mp4", ".mkv", ".mov", ".avi", ".wmv", ".flv", ".webm",
               ".m4v", ".3gp", ".rmvb", ".divx"}
@@ -3716,6 +3739,7 @@ def run_gui() -> int:
     cfg = load_config()
     lang = cfg.get("lang") if cfg.get("lang") in LANGS else "zh-Hant"
     lang_var = tk.StringVar(value=LANGS[lang])
+    _schedule_update_gui(root, lambda: lang)
     def T(key):
         return tr(key, lang)
     def reg(widget, key):
@@ -5200,7 +5224,10 @@ def main() -> int:
     ap.add_argument("--quality-export", default="", metavar="檔案",
                     help="匯出品質報告（.html/.md/.json，配合 --quality-report）")
     ap.add_argument("--version", action="version", version=f"{APP_NAME} {VERSION}")
+    ap.add_argument("--check-update", action="store_true", help="即時檢查有冇新版本（溫和提示，唔強制更新）")
     args = ap.parse_args()
+    if args.check_update:
+        return _check_update_cli(args.lang)
     if getattr(args, "check_i18n", False):
         report = check_i18n()
         print(f"三語檢查：{report['strings']} 個介面字串、{report['presets']} 個預設名 × "
@@ -5347,7 +5374,12 @@ def main() -> int:
                   f"{fmt_duration(float(x.get('duration') or 0))}  "
                   f"{', '.join(x.get('tags') or [])}  {x.get('output','')}")
         return 0
-    return run_cli(args) if (args.source or args.resume) else run_gui()
+    if args.source or args.resume:
+        _q = _cli_update_notice_start()
+        _rc = run_cli(args)
+        _cli_update_notice_finish(_q, args.lang)
+        return _rc
+    return run_gui()
 
 if __name__ == "__main__":
     raise SystemExit(main())
