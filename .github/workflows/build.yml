@@ -9,6 +9,7 @@ env:
   PYTHONUTF8: "1"
 jobs:
   build:
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -38,9 +39,9 @@ jobs:
       - name: Smoke test
         shell: bash
         run: |
-          if [ -f dist/DiscToVideo.exe ]; then ./dist/DiscToVideo.exe --version || true;
+          if [ -f dist/DiscToVideo.exe ]; then timeout 60 ./dist/DiscToVideo.exe --version || true;
           elif [ -d dist/DiscToVideo.app ]; then dist/DiscToVideo.app/Contents/MacOS/DiscToVideo --version;
-          else ./dist/DiscToVideo --version; fi
+          else timeout 60 ./dist/DiscToVideo --version; fi
       - name: Package artifact
         shell: bash
         run: |
